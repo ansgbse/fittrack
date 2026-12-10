@@ -1,0 +1,12 @@
+# FitTrack exports can contain personal health information.
+fittrack-backup-*.json
+**/fittrack-backup-*.json
+
+# Do not commit credentials or local secrets.
+.env
+.env.*
+!.env.example
+credentials.json
+secrets/
+*.pem
+*.key

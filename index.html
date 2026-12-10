@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090b09">
+  <meta name="description" content="FitTrack — дневник тренировок и питания">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="FitTrack">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <title>FitTrack 2.0 — твой ритм</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">2.0</span></span></a>
+      <button class="avatar" id="profile-button" aria-label="Настройки профиля">FT</button>
+    </header>
+
+    <main id="app-main" tabindex="-1">
+      <section class="page active" id="page-home" aria-labelledby="home-title">
+        <div class="welcome-row">
+          <div><p class="eyebrow" id="today-label"></p><h1 id="home-title">Твой ритм.<br><span>Твои правила.</span></h1></div>
+          <div class="streak"><span class="streak-icon">✳</span><strong id="streak-count">0</strong><small>тренировок<br>всего</small></div>
+        </div>
+        <div class="hero-card">
+          <div class="hero-glow"></div>
+          <p class="eyebrow">СЕГОДНЯ — ТВОЙ ДЕНЬ</p>
+          <h2>Стань сильнее<br>на один шаг.</h2>
+          <p class="muted">Каждая тренировка — вклад в себя.</p>
+          <button class="button button-primary" data-go="training">Начать тренировку <span>↗</span></button>
+          <div class="hero-number">02</div>
+        </div>
+        <div class="section-heading"><div><p class="eyebrow">ОБЗОР</p><h2>Твоя активность</h2></div><button class="text-button" data-go="progress">Подробнее ↗</button></div>
+        <div class="stat-grid">
+          <article class="stat-card"><span class="stat-icon">◷</span><strong id="week-workouts">0</strong><span>тренировок за 7 дней</span><div class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+          <article class="stat-card"><span class="stat-icon">⌁</span><strong id="today-calories">0 <small>ккал</small></strong><span>записано сегодня</span><small class="muted" id="meal-today-count">0 приёмов пищи</small></article>
+        </div>
+        <div class="section-heading"><div><p class="eyebrow">ПОСЛЕДНЕЕ</p><h2>Недавние тренировки</h2></div><button class="text-button" data-go="training">Все ↗</button></div>
+        <div id="recent-workouts" class="list-stack"></div>
+      </section>
+
+      <section class="page" id="page-training" aria-labelledby="training-title">
+        <div class="page-heading"><p class="eyebrow">ДВИЖЕНИЕ — ЭТО СИЛА</p><h1 id="training-title">Тренировки</h1><p class="muted">Каждый подход — отдельная запись.</p></div>
+        <form id="workout-form" class="panel form-panel">
+          <div class="panel-heading"><div><span class="step-number">01</span><h2 id="workout-form-title">Новая тренировка</h2></div><span class="live-dot">●</span></div>
+          <label class="field-label" for="workout-name">Название</label>
+          <input id="workout-name" name="name" maxlength="60" placeholder="Например, Силовая А" required>
+          <div class="template-tools">
+            <label class="field-label" for="template-select">Шаблон тренировки</label>
+            <div class="inline-controls"><select id="template-select"><option value="">Выбери шаблон</option></select><button class="button button-outline" id="apply-template" type="button">Открыть</button></div>
+          </div>
+          <div class="divider"></div>
+          <div class="panel-heading compact"><h3>Упражнения</h3><span class="muted" id="exercise-count">0 упражнений</span></div>
+          <div id="exercise-list" class="exercise-list"></div>
+          <button type="button" class="button button-outline full-width" id="add-exercise">＋ Добавить упражнение</button>
+          <div class="inline-controls workout-actions">
+            <button type="button" class="button button-outline" id="save-template">Сохранить шаблон</button>
+            <button class="button button-primary" id="save-workout" type="submit">Сохранить тренировку <span>↗</span></button>
+          </div>
+          <button type="button" class="text-button cancel-edit hidden" id="cancel-workout-edit">Отменить редактирование</button>
+        </form>
+
+        <div class="timer-card panel" id="rest-timer">
+          <div><p class="eyebrow">ОТДЫХ МЕЖДУ ПОДХОДАМИ</p><strong id="timer-display">01:30</strong><span id="timer-status">Таймер готов</span></div>
+          <div class="timer-actions"><button class="button button-outline" id="timer-toggle" type="button">Старт</button><button class="button button-outline icon-button" id="timer-reset" type="button" aria-label="Сбросить таймер">↺</button></div>
+        </div>
+
+        <div class="section-heading"><div><p class="eyebrow">ТВОЙ ПУТЬ</p><h2>История тренировок</h2></div><span class="muted" id="history-count">0 записей</span></div>
+        <div id="workout-history" class="list-stack"></div>
+      </section>
+
+      <section class="page" id="page-nutrition" aria-labelledby="nutrition-title">
+        <div class="page-heading"><p class="eyebrow">ЗАБОТА О СЕБЕ</p><h1 id="nutrition-title">Питание</h1><p class="muted">Поиск продуктов и дневник питания.</p></div>
+        <div class="nutrition-summary panel">
+          <div class="nutrition-summary-top"><div><p class="eyebrow">СЕГОДНЯ</p><h2><span id="nutrition-calories">0</span><small> ккал записано</small></h2></div><span class="calorie-ring" aria-hidden="true">◉</span></div>
+          <div class="macro-grid">
+            <div><span>Белки</span><strong id="nutrition-protein">0 г</strong></div>
+            <div><span>Жиры</span><strong id="nutrition-fat">0 г</strong></div>
+            <div><span>Углеводы</span><strong id="nutrition-carbs">0 г</strong></div>
+          </div>
+        </div>
+
+        <form id="food-search-form" class="panel search-panel">
+          <div class="panel-heading"><div><span class="step-number">02</span><h2>Найти продукт</h2></div><span class="muted">Open Food Facts</span></div>
+          <label class="field-label" for="food-query">Название продукта</label>
+          <div class="inline-controls"><input id="food-query" type="search" maxlength="100" placeholder="Например, йогурт" autocomplete="off"><button class="button button-primary" type="submit">Найти</button></div>
+          <div class="barcode-row"><input id="barcode-query" inputmode="numeric" autocomplete="off" placeholder="Или введи штрихкод"><button class="button button-outline" id="barcode-search" type="button">По штрихкоду</button><button class="button button-outline icon-button" id="scan-barcode" type="button" aria-label="Сканировать камерой">▦</button></div>
+          <p class="api-note">Каталог Open Food Facts — открытая база данных. Поиск требует интернета.</p>
+        </form>
+        <div id="food-search-status" class="search-status" aria-live="polite"></div>
+        <div id="food-results" class="food-grid"></div>
+
+        <div class="section-heading"><div><p class="eyebrow">ИЗБРАННОЕ</p><h2>Мои продукты</h2></div><span class="muted" id="favorite-count">0</span></div>
+        <div id="favorite-foods" class="food-grid"></div>
+
+        <form id="meal-form" class="panel form-panel">
+          <div class="panel-heading"><div><span class="step-number">03</span><h2>Записать вручную</h2></div></div>
+          <label class="field-label" for="meal-name">Блюдо или продукт</label>
+          <input id="meal-name" name="name" maxlength="80" placeholder="Например, домашний суп" required>
+          <div class="input-grid">
+            <label><span>Калории, ккал</span><input name="calories" type="number" min="0" max="10000" placeholder="350" required></label>
+            <label><span>Белки, г</span><input name="protein" type="number" min="0" max="1000" step="0.1" placeholder="12" required></label>
+            <label><span>Жиры, г</span><input name="fat" type="number" min="0" max="1000" step="0.1" placeholder="8" required></label>
+            <label><span>Углеводы, г</span><input name="carbs" type="number" min="0" max="1000" step="0.1" placeholder="45" required></label>
+          </div>
+          <label class="field-label" for="meal-ingredients">Состав или заметка (необязательно)</label>
+          <textarea id="meal-ingredients" name="ingredients" maxlength="500" placeholder="Состав, порция или другая заметка"></textarea>
+          <button class="button button-primary full-width" type="submit">Добавить в дневник <span>↗</span></button>
+        </form>
+        <div class="section-heading"><div><p class="eyebrow">ДНЕВНИК</p><h2>Сегодняшние записи</h2></div><span class="muted" id="meal-count">0 записей</span></div>
+        <div id="meal-history" class="list-stack"></div>
+      </section>
+
+      <section class="page" id="page-progress" aria-labelledby="progress-title">
+        <div class="page-heading"><p class="eyebrow">МАЛЕНЬКИЕ ШАГИ — БОЛЬШОЙ ПУТЬ</p><h1 id="progress-title">Прогресс</h1><p class="muted">Твоя последовательность — уже результат.</p></div>
+        <div class="progress-feature panel"><div><p class="eyebrow">ТРЕНИРОВКИ ЗА ВСЁ ВРЕМЯ</p><strong id="progress-total">0</strong><span>твой путь складывается из шагов</span></div><div class="progress-graphic" aria-hidden="true"><div class="progress-circle">↗</div><span>МОЙ<br>ПУТЬ</span></div></div>
+
+        <div class="section-heading"><div><p class="eyebrow">ДИНАМИКА</p><h2>Результаты по упражнению</h2></div></div>
+        <div class="panel chart-panel">
+          <label class="field-label" for="progress-exercise">Упражнение</label>
+          <select id="progress-exercise"><option value="">Добавь тренировку, чтобы увидеть график</option></select>
+          <h3>Рабочий вес · <span class="unit-label">кг</span></h3><div id="weight-chart" class="line-chart"></div>
+          <h3>Повторения</h3><div id="reps-chart" class="line-chart"></div>
+        </div>
+
+        <div class="section-heading"><div><p class="eyebrow">ЛИЧНЫЕ РЕКОРДЫ</p><h2>Лучшие подходы</h2></div></div>
+        <div id="personal-records" class="list-stack"></div>
+
+        <div class="section-heading"><div><p class="eyebrow">ПОСЛЕДНИЕ 7 ДНЕЙ</p><h2>Активность</h2></div></div>
+        <div class="weekly-chart panel" id="weekly-chart" aria-label="Тренировки по дням недели"></div>
+        <div class="weekly-goal-summary panel" id="weekly-goal-summary"></div>
+        <div class="stat-grid progress-stats">
+          <article class="stat-card"><span class="stat-icon">▰</span><strong id="progress-volume">0 <small>кг</small></strong><span>объём выполненных подходов</span></article>
+          <article class="stat-card"><span class="stat-icon">⌁</span><strong id="progress-meals">0</strong><span>приёмов пищи за всё время</span></article>
+        </div>
+
+        <div class="section-heading calendar-heading"><div><p class="eyebrow">ИСТОРИЯ ПО ДАТАМ</p><h2>Календарь</h2></div><div class="inline-controls"><button class="button button-outline icon-button" id="calendar-prev" type="button" aria-label="Предыдущий месяц">‹</button><span id="calendar-label"></span><button class="button button-outline icon-button" id="calendar-next" type="button" aria-label="Следующий месяц">›</button></div></div>
+        <div class="calendar panel"><div class="calendar-grid calendar-weekdays"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div><div class="calendar-grid" id="calendar-days"></div></div>
+        <div id="calendar-day-workouts" class="list-stack calendar-day-list"></div>
+      </section>
+
+      <section class="page" id="page-settings" aria-labelledby="settings-title">
+        <div class="page-heading"><p class="eyebrow">НАСТРОЙ ПОД СЕБЯ</p><h1 id="settings-title">Настройки</h1><p class="muted">Профиль, цели и резервная копия.</p></div>
+        <form id="profile-form" class="panel settings-panel">
+          <div class="panel-heading"><div><span class="step-number">01</span><h2>Личный профиль</h2></div></div>
+          <label class="field-label" for="profile-name">Имя</label><input id="profile-name" name="name" maxlength="50" placeholder="Как к тебе обращаться">
+          <div class="input-grid">
+            <label><span>Вес тела, <b class="unit-label">кг</b></span><input name="bodyWeight" type="number" min="0" max="500" step="0.1" placeholder="Необязательно"></label>
+            <label><span>Рост, см</span><input name="height" type="number" min="0" max="300" step="1" placeholder="Необязательно"></label>
+          </div>
+          <button class="button button-outline" type="submit">Сохранить профиль</button>
+        </form>
+
+        <form id="preferences-form" class="panel settings-panel">
+          <div class="panel-heading"><div><span class="step-number">02</span><h2>Тренировки и оформление</h2></div></div>
+          <div class="input-grid">
+            <label><span>Тренировок в неделю</span><input name="weeklyGoal" type="number" min="0" max="14" step="1"></label>
+            <label><span>Подходов в неделю</span><input name="weeklySetGoal" type="number" min="0" max="500" step="1"></label>
+            <label><span>Отдых между подходами, сек</span><input name="restSeconds" type="number" min="5" max="3600" step="5"></label>
+            <label><span>Единицы веса</span><select name="unit"><option value="kg">Килограммы (кг)</option><option value="lb">Фунты (фунты)</option></select></label>
+            <label><span>Цвет акцента</span><select name="theme"><option value="green">Неоново-зелёный</option><option value="lime">Салатовый</option><option value="violet">Фиолетовый</option></select></label>
+          </div>
+          <fieldset class="schedule-fieldset"><legend>Дни тренировок</legend><div class="day-picker">
+            <label><input type="checkbox" name="schedule" value="1"><span>Пн</span></label><label><input type="checkbox" name="schedule" value="2"><span>Вт</span></label><label><input type="checkbox" name="schedule" value="3"><span>Ср</span></label><label><input type="checkbox" name="schedule" value="4"><span>Чт</span></label><label><input type="checkbox" name="schedule" value="5"><span>Пт</span></label><label><input type="checkbox" name="schedule" value="6"><span>Сб</span></label><label><input type="checkbox" name="schedule" value="0"><span>Вс</span></label>
+          </div></fieldset>
+          <div class="reminder-setting"><label><input type="checkbox" name="workoutReminder"><span>Напоминать о тренировках</span></label><input name="workoutReminderTime" type="time" aria-label="Время напоминания о тренировке"></div>
+          <div class="reminder-setting"><label><input type="checkbox" name="recoveryReminder"><span>Напоминать о восстановлении</span></label><input name="recoveryReminderTime" type="time" aria-label="Время напоминания о восстановлении"></div>
+          <p class="api-note">Напоминания срабатывают, пока приложение открыто. Для уведомлений браузер запросит разрешение.</p>
+          <button class="button button-primary" type="submit">Сохранить настройки</button>
+        </form>
+
+        <div class="panel settings-panel">
+          <div class="panel-heading"><div><span class="step-number">03</span><h2>Данные приложения</h2></div></div>
+          <p class="muted">Экспортируй копию, чтобы перенести записи на другое устройство.</p>
+          <div class="backup-actions"><button class="button button-outline" id="export-data" type="button">Экспорт JSON</button><button class="button button-outline" id="import-data" type="button">Импорт JSON</button><input id="import-file" class="hidden" type="file" accept="application/json,.json"></div>
+          <button class="button button-danger full-width" id="delete-data" type="button">Удалить все данные</button>
+        </div>
+        <div class="install-note panel"><span class="install-icon">↑</span><p>На iPhone открой сайт в Safari, нажми «Поделиться» → «На экран „Домой“».</p></div>
+        <button id="install-button" class="button button-outline full-width hidden" type="button">Установить приложение</button>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Основная навигация">
+      <button class="nav-item active" data-page="home"><span class="nav-icon">⌂</span><span>Главная</span></button>
+      <button class="nav-item" data-page="training"><span class="nav-icon">↗</span><span>Тренировки</span></button>
+      <button class="nav-item" data-page="nutrition"><span class="nav-icon">◉</span><span>Питание</span></button>
+      <button class="nav-item" data-page="progress"><span class="nav-icon">▥</span><span>Прогресс</span></button>
+      <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span>Настройки</span></button>
+    </nav>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <template id="exercise-template">
+    <div class="exercise-card">
+      <div class="exercise-top"><input class="exercise-name" aria-label="Название упражнения" maxlength="60" placeholder="Название упражнения" required><button type="button" class="exercise-history-button">История</button><button type="button" class="remove-exercise" aria-label="Удалить упражнение">×</button></div>
+      <label class="field-label">Заметка к упражнению<textarea class="exercise-note" maxlength="300" placeholder="Техника, самочувствие или подсказка"></textarea></label>
+      <div class="set-heading"><span>Подходы</span><span>Вес · <b class="unit-label">кг</b></span><span>Повторы</span><span>Готово</span><span></span></div>
+      <div class="set-list"></div>
+      <button type="button" class="text-button add-set">＋ Добавить подход</button>
+      <div class="exercise-timeline hidden"></div>
+    </div>
+  </template>
+  <template id="set-template">
+    <div class="set-row">
+      <span class="set-index"></span><input class="set-weight" type="number" min="0" max="2000" step="0.5" placeholder="Вес" aria-label="Вес подхода" required>
+      <input class="set-reps" type="number" min="1" max="1000" step="1" placeholder="Повторы" aria-label="Повторы в подходе" required>
+      <label class="set-check-label"><input class="set-complete" type="checkbox" aria-label="Подход выполнен"><span></span></label>
+      <button type="button" class="remove-set" aria-label="Удалить подход">×</button>
+    </div>
+  </template>
+  <dialog id="scanner-dialog" class="scanner-dialog">
+    <div class="scanner-heading"><h2>Сканировать штрихкод</h2><button class="remove-exercise" id="close-scanner" type="button" aria-label="Закрыть">×</button></div>
+    <video id="scanner-video" playsinline muted></video>
+    <p id="scanner-status" class="muted">Разреши доступ к камере, чтобы начать.</p>
+    <button class="button button-outline full-width" id="stop-scanner" type="button">Закрыть камеру</button>
+  </dialog>
+  <script src="app.js" defer></script>
+</body>
+</html>
