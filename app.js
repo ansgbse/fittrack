@@ -1,12 +1,18 @@
-const STORAGE_KEY = 'fittrack-data-v2';
+const STORAGE_KEY = 'fittrack-data-v3';
+const PREVIOUS_STORAGE_KEY = 'fittrack-data-v2';
 const LEGACY_STORAGE_KEY = 'fittrack-data-v1';
 const DEFAULT_SETTINGS = {
   weeklyGoal: 3,
   weeklySetGoal: 45,
   restSeconds: 90,
+  dailyMealsGoal: 3,
   unit: 'kg',
   theme: 'green',
+  showNutritionValues: true,
+  soundsEnabled: false,
+  animationsEnabled: true,
   schedule: [1, 3, 5],
+  recoverySchedule: [0, 2],
   workoutReminder: false,
   workoutReminderTime: '18:00',
   recoveryReminder: false,
@@ -15,9 +21,10 @@ const DEFAULT_SETTINGS = {
   lastRecoveryReminderDate: ''
 };
 const DEFAULT_DATA = () => ({
-  version: 2,
+  version: 3,
   profile: { name: '', bodyWeight: null, height: null },
   settings: { ...DEFAULT_SETTINGS },
+  timerState: null,
   workouts: [],
   meals: [],
   templates: [],
@@ -41,6 +48,8 @@ let calendarDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedCalendarDate = today();
 let scannerStream = null;
 let scannerFrame = 0;
+let scannerControls = null;
+let zxingLoadPromise = null;
 let reminderInterval = null;
 
 function normalizeExercise(exercise, legacy = false) {
@@ -55,6 +64,9 @@ function normalizeExercise(exercise, legacy = false) {
     id: exercise.id || makeId(),
     name: String(exercise.name || ''),
     note: String(exercise.note || ''),
+    restSeconds: Number(exercise.restSeconds) > 0
+      ? Math.min(3600, Number(exercise.restSeconds))
+      : null,
     sets: sourceSets.map(set => ({
       id: set.id || makeId(),
       weight: Math.max(0, Number(set.weight) || 0),
@@ -69,12 +81,27 @@ function normalizeData(source, legacy = false) {
   const clean = DEFAULT_DATA();
   clean.profile = { ...clean.profile, ...(source.profile || {}) };
   clean.settings = { ...clean.settings, ...(source.settings || {}) };
+  clean.settings.weeklyGoal = Math.max(0, Math.min(14, Number(clean.settings.weeklyGoal) || 0));
+  clean.settings.weeklySetGoal = Math.max(0, Math.min(500, Number(clean.settings.weeklySetGoal) || 0));
   clean.settings.schedule = Array.isArray(clean.settings.schedule)
-    ? clean.settings.schedule.map(Number).filter(day => day >= 0 && day <= 6)
+    ? [...new Set(clean.settings.schedule.map(Number).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))]
     : [...DEFAULT_SETTINGS.schedule];
+  clean.settings.recoverySchedule = Array.isArray(clean.settings.recoverySchedule)
+    ? [...new Set(clean.settings.recoverySchedule.map(Number).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))]
+    : [...DEFAULT_SETTINGS.recoverySchedule];
   clean.settings.restSeconds = Math.max(5, Math.min(3600, Number(clean.settings.restSeconds) || 90));
+  clean.settings.dailyMealsGoal = Math.max(0, Math.min(12, Number(clean.settings.dailyMealsGoal) || 0));
   clean.settings.unit = clean.settings.unit === 'lb' ? 'lb' : 'kg';
   clean.settings.theme = ['green', 'lime', 'violet'].includes(clean.settings.theme) ? clean.settings.theme : 'green';
+  clean.settings.showNutritionValues = clean.settings.showNutritionValues !== false;
+  clean.settings.soundsEnabled = Boolean(clean.settings.soundsEnabled);
+  clean.settings.animationsEnabled = clean.settings.animationsEnabled !== false;
+  const timer = source.timerState;
+  clean.timerState = timer && typeof timer === 'object' ? {
+    remainingSeconds: Math.max(0, Math.min(3600, Number(timer.remainingSeconds) || 0)),
+    endsAt: Math.max(0, Number(timer.endsAt) || 0),
+    running: Boolean(timer.running)
+  } : null;
   clean.workouts = (Array.isArray(source.workouts) ? source.workouts : []).map(workout => ({
     id: workout.id || makeId(),
     name: String(workout.name || 'Тренировка'),
@@ -121,9 +148,11 @@ function loadData() {
   try {
     const current = localStorage.getItem(STORAGE_KEY);
     if (current) return normalizeData(JSON.parse(current));
-    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (legacy) {
-      const migrated = normalizeData(JSON.parse(legacy), true);
+    const previous = localStorage.getItem(PREVIOUS_STORAGE_KEY);
+    const legacy = previous ? null : localStorage.getItem(LEGACY_STORAGE_KEY);
+    const stored = previous || legacy;
+    if (stored) {
+      const migrated = normalizeData(JSON.parse(stored), Boolean(legacy));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
       return migrated;
     }
@@ -136,7 +165,7 @@ function loadData() {
 
 function saveData() {
   try {
-    data.version = 2;
+    data.version = 3;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     return true;
   } catch (error) {
@@ -204,7 +233,7 @@ function showPage(name) {
   $$('.page').forEach(page => page.classList.toggle('active', page.id === `page-${name}`));
   $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === name));
   $('#app-main').focus({ preventScroll: true });
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: data.settings.animationsEnabled ? 'smooth' : 'auto' });
 }
 
 function emptyMessage(message) {
@@ -213,6 +242,7 @@ function emptyMessage(message) {
 
 function applyTheme() {
   document.documentElement.dataset.theme = data.settings.theme;
+  document.documentElement.dataset.animations = data.settings.animationsEnabled ? 'on' : 'off';
   $$('.unit-label').forEach(label => {
     label.textContent = data.settings.unit === 'lb' ? 'фунты' : 'кг';
   });
@@ -231,6 +261,10 @@ function totalMeals(meals) {
     fat: total.fat + meal.fat,
     carbs: total.carbs + meal.carbs
   }), { calories: 0, protein: 0, fat: 0, carbs: 0 });
+}
+
+function nutritionValue(value, unit = '') {
+  return data.settings.showNutritionValues ? `${formatNumber(value)}${unit}` : 'Скрыто';
 }
 
 function daysAgo(dateString) {
@@ -276,15 +310,18 @@ function renderWorkouts() {
 function renderMeals() {
   const mealsToday = getDailyMeals();
   const totals = totalMeals(mealsToday);
-  $('#today-calories').innerHTML = `${formatNumber(totals.calories)} <small>ккал</small>`;
-  $('#nutrition-calories').textContent = formatNumber(totals.calories);
-  $('#nutrition-protein').textContent = `${formatNumber(totals.protein)} г`;
-  $('#nutrition-fat').textContent = `${formatNumber(totals.fat)} г`;
-  $('#nutrition-carbs').textContent = `${formatNumber(totals.carbs)} г`;
+  $('#today-calories').innerHTML = `${nutritionValue(totals.calories)} <small>ккал</small>`;
+  $('#nutrition-calories').textContent = nutritionValue(totals.calories);
+  $('#nutrition-protein').textContent = nutritionValue(totals.protein, ' г');
+  $('#nutrition-fat').textContent = nutritionValue(totals.fat, ' г');
+  $('#nutrition-carbs').textContent = nutritionValue(totals.carbs, ' г');
+  $('#meal-regularity').textContent = data.settings.dailyMealsGoal
+    ? `Записано приёмов пищи: ${mealsToday.length} / ${data.settings.dailyMealsGoal} · ориентир на день`
+    : `Записано приёмов пищи: ${mealsToday.length}`;
   $('#meal-today-count').textContent = `${mealsToday.length} ${plural(mealsToday.length, 'приём пищи', 'приёма пищи', 'приёмов пищи')}`;
   const sorted = [...mealsToday].sort((a, b) => b.createdAt - a.createdAt);
   $('#meal-history').innerHTML = sorted.length ? sorted.map(meal =>
-    `<article class="entry-card"><span class="entry-icon">◉</span><div class="entry-content"><strong>${escapeHtml(meal.name)}</strong><span>Б ${formatNumber(meal.protein)} г · Ж ${formatNumber(meal.fat)} г · У ${formatNumber(meal.carbs)} г</span>${meal.ingredients ? `<span>${escapeHtml(meal.ingredients)}</span>` : ''}</div><div class="entry-side"><strong>${formatNumber(meal.calories)} ккал</strong><span>${new Date(meal.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span><button class="small-action danger-text" data-meal-delete="${escapeHtml(meal.id)}" type="button">Удалить</button></div></article>`
+    `<article class="entry-card"><span class="entry-icon">◉</span><div class="entry-content"><strong>${escapeHtml(meal.name)}</strong><span>Б ${nutritionValue(meal.protein, ' г')} · Ж ${nutritionValue(meal.fat, ' г')} · У ${nutritionValue(meal.carbs, ' г')}</span>${meal.ingredients ? `<span>${escapeHtml(meal.ingredients)}</span>` : ''}</div><div class="entry-side"><strong>${nutritionValue(meal.calories, ' ккал')}</strong><span>${new Date(meal.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span><button class="small-action danger-text" data-meal-delete="${escapeHtml(meal.id)}" type="button">Удалить</button></div></article>`
   ).join('') : emptyMessage('Сегодня записей пока нет. Добавь первый приём пищи.');
   $('#meal-count').textContent = `${mealsToday.length} ${plural(mealsToday.length, 'запись', 'записи', 'записей')}`;
   $('#progress-meals').textContent = data.meals.length;
@@ -327,6 +364,7 @@ function addExercise(exercise = null) {
   card.dataset.exerciseId = exercise?.id || makeId();
   card.querySelector('.exercise-name').value = exercise?.name || '';
   card.querySelector('.exercise-note').value = exercise?.note || '';
+  card.querySelector('.exercise-rest').value = exercise?.restSeconds || '';
   const setList = card.querySelector('.set-list');
   const sets = exercise?.sets?.length ? exercise.sets : [{}];
   sets.forEach(set => addSetRow(setList, set));
@@ -345,6 +383,7 @@ function readFormExercises() {
     id: card.dataset.exerciseId || makeId(),
     name: card.querySelector('.exercise-name').value.trim(),
     note: card.querySelector('.exercise-note').value.trim(),
+    restSeconds: Number(card.querySelector('.exercise-rest').value) || null,
     sets: [...card.querySelectorAll('.set-row')].map(row => ({
       id: row.dataset.setId || makeId(),
       weight: Math.max(0, toKg(Number(row.querySelector('.set-weight').value) || 0)),
@@ -463,7 +502,9 @@ function formatTimer(seconds) {
 
 function renderTimer() {
   $('#timer-display').textContent = formatTimer(timerRemaining);
-  $('#timer-toggle').textContent = timerInterval ? 'Пауза' : 'Старт';
+  $('#timer-toggle').textContent = timerInterval ? 'Пауза' : timerRemaining > 0 && data.timerState ? 'Продолжить' : 'Старт';
+  $('#floating-timer-display').textContent = formatTimer(timerRemaining);
+  $('#floating-timer').classList.toggle('hidden', !(timerInterval || (data.timerState && timerRemaining > 0)));
 }
 
 async function sendNotification(title, body) {
@@ -486,10 +527,70 @@ function finishTimer() {
   timerInterval = null;
   timerDeadline = 0;
   timerRemaining = 0;
+  data.timerState = null;
+  saveData();
   renderTimer();
   $('#timer-status').textContent = 'Время отдыха завершено';
   showToast('Пора к следующему подходу.');
+  if (data.settings.soundsEnabled) playTimerSignal();
   if (document.hidden) sendNotification('FitTrack', 'Время отдыха завершено. Можно продолжать тренировку.');
+}
+
+async function playTimerSignal() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) {
+    showToast('Звуковой сигнал не поддерживается этим браузером.');
+    return;
+  }
+  let context;
+  try {
+    context = new AudioContextClass();
+    await context.resume();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.frequency.value = 880;
+    gain.gain.value = 0.08;
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.22);
+    oscillator.addEventListener('ended', () => {
+      context.close().catch(error => console.error('Не удалось закрыть аудиоконтекст таймера:', error));
+    }, { once: true });
+  } catch (error) {
+    console.error('Не удалось воспроизвести сигнал таймера:', error);
+    if (context && context.state !== 'closed') {
+      context.close().catch(closeError => console.error('Не удалось закрыть аудиоконтекст таймера:', closeError));
+    }
+    showToast('Не удалось воспроизвести звуковой сигнал.');
+  }
+}
+
+function saveTimerState() {
+  data.timerState = timerInterval
+    ? { remainingSeconds: timerRemaining, endsAt: timerDeadline, running: true }
+    : timerRemaining > 0
+      ? { remainingSeconds: timerRemaining, endsAt: 0, running: false }
+      : null;
+  saveData();
+}
+
+function startTimer(seconds, status = 'Идёт отдых') {
+  window.clearInterval(timerInterval);
+  timerRemaining = Math.max(0, Math.min(3600, Math.ceil(seconds)));
+  if (!timerRemaining) {
+    finishTimer();
+    return;
+  }
+  timerDeadline = Date.now() + timerRemaining * 1000;
+  $('#timer-status').textContent = status;
+  timerInterval = window.setInterval(() => {
+    timerRemaining = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
+    if (timerRemaining <= 0) finishTimer();
+    else renderTimer();
+  }, 1000);
+  saveTimerState();
+  renderTimer();
 }
 
 function toggleTimer() {
@@ -499,17 +600,41 @@ function toggleTimer() {
     timerInterval = null;
     timerDeadline = 0;
     $('#timer-status').textContent = 'Таймер на паузе';
+    saveTimerState();
     renderTimer();
     return;
   }
-  if (timerRemaining <= 0) timerRemaining = data.settings.restSeconds;
-  timerDeadline = Date.now() + timerRemaining * 1000;
-  $('#timer-status').textContent = 'Идёт отдых';
-  timerInterval = window.setInterval(() => {
-    timerRemaining = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
-    if (timerRemaining <= 0) finishTimer();
-    else renderTimer();
-  }, 1000);
+  startTimer(timerRemaining > 0 ? timerRemaining : data.settings.restSeconds);
+}
+
+function adjustTimer(seconds) {
+  const current = timerInterval ? Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000)) : timerRemaining;
+  if (!current && seconds < 0) return;
+  const adjusted = Math.max(0, Math.min(3600, current + seconds));
+  if (!adjusted) {
+    finishTimer();
+    return;
+  }
+  timerRemaining = adjusted;
+  if (timerInterval) {
+    timerDeadline = Date.now() + adjusted * 1000;
+    saveTimerState();
+    renderTimer();
+  } else {
+    $('#timer-status').textContent = 'Таймер на паузе';
+    saveTimerState();
+    renderTimer();
+  }
+}
+
+function skipTimer() {
+  window.clearInterval(timerInterval);
+  timerInterval = null;
+  timerDeadline = 0;
+  timerRemaining = 0;
+  data.timerState = null;
+  saveData();
+  $('#timer-status').textContent = 'Отдых пропущен';
   renderTimer();
 }
 
@@ -518,7 +643,40 @@ function resetTimer() {
   timerInterval = null;
   timerDeadline = 0;
   timerRemaining = data.settings.restSeconds;
+  data.timerState = null;
+  saveData();
   $('#timer-status').textContent = 'Таймер готов';
+  renderTimer();
+}
+
+function restoreTimer() {
+  const saved = data.timerState;
+  if (!saved) {
+    timerRemaining = data.settings.restSeconds;
+    renderTimer();
+    return;
+  }
+  timerRemaining = saved.running
+    ? Math.max(0, Math.ceil((saved.endsAt - Date.now()) / 1000))
+    : saved.remainingSeconds;
+  if (!timerRemaining) {
+    data.timerState = null;
+    $('#timer-status').textContent = 'Время отдыха завершено';
+    saveData();
+    renderTimer();
+    return;
+  }
+  if (saved.running) {
+    timerDeadline = saved.endsAt;
+    $('#timer-status').textContent = 'Идёт отдых';
+    timerInterval = window.setInterval(() => {
+      timerRemaining = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
+      if (timerRemaining <= 0) finishTimer();
+      else renderTimer();
+    }, 1000);
+  } else {
+    $('#timer-status').textContent = 'Таймер на паузе';
+  }
   renderTimer();
 }
 
@@ -554,11 +712,11 @@ function renderFoodCard(food, index, favoriteView = false) {
   const favorite = data.favorites.some(item => foodKey(item) === foodKey(food));
   const hasNutrition = food.calories || food.protein || food.fat || food.carbs;
   const image = safeImageUrl(food.image);
-  const macros = `Белки ${formatNumber(food.protein)} г · Жиры ${formatNumber(food.fat)} г · Углеводы ${formatNumber(food.carbs)} г`;
+  const macros = `Белки ${nutritionValue(food.protein, ' г')} · Жиры ${nutritionValue(food.fat, ' г')} · Углеводы ${nutritionValue(food.carbs, ' г')}`;
   return `<article class="food-card">
     ${image ? `<img src="${escapeHtml(image)}" alt="" loading="lazy">` : '<span class="food-icon">◉</span>'}
     <div class="food-card-content"><strong>${escapeHtml(food.name)}</strong>${food.brand ? `<span>${escapeHtml(food.brand)}</span>` : ''}
-      <p>${hasNutrition ? `${formatNumber(food.calories)} ккал / 100 г` : 'Пищевая ценность не указана'}</p>
+      <p>${hasNutrition ? `${nutritionValue(food.calories, ' ккал')} / 100 г` : 'Пищевая ценность не указана'}</p>
       <small>${macros}</small>
       ${food.ingredients ? `<details><summary>Состав продукта</summary><p>${escapeHtml(food.ingredients)}</p></details>` : '<small>Состав не указан в каталоге.</small>'}
       <div class="food-add-controls"><label><span>Порция, г</span><input class="food-portion" type="number" min="1" max="5000" value="100" inputmode="decimal"></label><button class="button button-primary" type="button" data-food-action="add" data-food-key="${key}">В дневник</button></div>
@@ -694,57 +852,96 @@ function addFoodToDiary(food, grams) {
 async function startScanner() {
   const dialog = $('#scanner-dialog');
   const status = $('#scanner-status');
+  if (!dialog.open) dialog.showModal();
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     status.textContent = 'Камера доступна только на защищённом сайте или localhost. Можно ввести штрихкод вручную.';
-    dialog.showModal();
     return;
   }
-  if (typeof window.BarcodeDetector !== 'function') {
-    status.textContent = 'В этом браузере сканирование не поддерживается. Введи штрихкод в поле поиска.';
-    dialog.showModal();
-    return;
-  }
-  dialog.showModal();
   status.textContent = 'Запрашиваем доступ к камере…';
   try {
-    const supported = await BarcodeDetector.getSupportedFormats();
-    const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'].filter(format => supported.includes(format));
-    const detector = new BarcodeDetector({ formats });
     scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
     const video = $('#scanner-video');
     video.srcObject = scannerStream;
     await video.play();
-    status.textContent = 'Наведи камеру на штрихкод продукта.';
-    const scan = async () => {
-      if (!scannerStream) return;
-      try {
-        const codes = await detector.detect(video);
-        if (codes.length && codes[0].rawValue) {
-          const code = codes[0].rawValue;
-          stopScanner();
-          $('#scanner-dialog').close();
-          $('#barcode-query').value = code;
-          searchFood(code, true);
+    if (typeof window.BarcodeDetector === 'function') {
+      const supported = typeof BarcodeDetector.getSupportedFormats === 'function'
+        ? await BarcodeDetector.getSupportedFormats()
+        : ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'];
+      const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'code_128'].filter(format => supported.includes(format));
+      if (!formats.length) throw new Error('В браузере нет подходящего формата штрихкода.');
+      const detector = new BarcodeDetector({ formats });
+      status.textContent = 'Наведи камеру на штрихкод продукта.';
+      const scan = async () => {
+        if (!scannerStream || !dialog.open) return;
+        try {
+          const codes = await detector.detect(video);
+          if (codes.length && codes[0].rawValue) {
+            handleScannedBarcode(codes[0].rawValue);
+            return;
+          }
+        } catch (error) {
+          console.error('Ошибка сканирования штрихкода:', error);
+          status.textContent = 'Не удалось прочитать код. Попробуй ввести его вручную.';
           return;
         }
-      } catch (error) {
-        console.error('Ошибка сканирования штрихкода:', error);
-        status.textContent = 'Не удалось прочитать код. Попробуй ввести его вручную.';
-        return;
-      }
-      scannerFrame = window.setTimeout(scan, 250);
-    };
-    scan();
+        scannerFrame = window.setTimeout(scan, 250);
+      };
+      scan();
+      return;
+    }
+
+    status.textContent = 'Загружаем сканер для Safari…';
+    await loadZXing();
+    if (!scannerStream || !dialog.open) return;
+    const reader = new window.ZXingBrowser.BrowserMultiFormatReader();
+    status.textContent = 'Наведи заднюю камеру на штрихкод продукта.';
+    scannerControls = await reader.decodeFromStream(scannerStream, video, result => {
+      if (result && scannerStream && dialog.open) handleScannedBarcode(result.getText());
+    });
   } catch (error) {
     console.error('Не удалось открыть камеру:', error);
-    status.textContent = error.name === 'NotAllowedError'
-      ? 'Нет доступа к камере. Разреши доступ в настройках браузера или введи штрихкод вручную.'
-      : 'Камера недоступна. Введи штрихкод в поле поиска.';
+    const denied = error.name === 'NotAllowedError' || error.name === 'SecurityError';
+    status.textContent = denied
+      ? 'Нет доступа к камере. Разреши доступ в настройках Safari или введи штрихкод ниже.'
+      : String(error.message || '').includes('ZXing')
+        ? 'Сканер недоступен. Проверь интернет для первой загрузки или введи штрихкод ниже.'
+        : 'Камера недоступна. Введи штрихкод ниже.';
+    stopScanner();
   }
+}
+
+function loadZXing() {
+  if (window.ZXingBrowser) return Promise.resolve(window.ZXingBrowser);
+  if (zxingLoadPromise) return zxingLoadPromise;
+  zxingLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = './zxing-browser.min.js';
+    script.onload = () => window.ZXingBrowser
+      ? resolve(window.ZXingBrowser)
+      : reject(new Error('ZXing не загрузился.'));
+    script.onerror = () => reject(new Error('Не удалось загрузить ZXing для камеры.'));
+    document.head.appendChild(script);
+  }).catch(error => {
+    zxingLoadPromise = null;
+    throw error;
+  });
+  return zxingLoadPromise;
+}
+
+function handleScannedBarcode(code) {
+  stopScanner();
+  const dialog = $('#scanner-dialog');
+  if (dialog.open) dialog.close();
+  $('#barcode-query').value = code;
+  searchFood(code, true);
 }
 
 function stopScanner() {
   window.clearTimeout(scannerFrame);
+  if (scannerControls) {
+    scannerControls.stop();
+    scannerControls = null;
+  }
   if (scannerStream) {
     scannerStream.getTracks().forEach(track => track.stop());
     scannerStream = null;
@@ -762,6 +959,7 @@ function renderSettings() {
     weeklyGoal: data.settings.weeklyGoal,
     weeklySetGoal: data.settings.weeklySetGoal,
     restSeconds: data.settings.restSeconds,
+    dailyMealsGoal: data.settings.dailyMealsGoal,
     unit: data.settings.unit,
     theme: data.settings.theme,
     workoutReminderTime: data.settings.workoutReminderTime,
@@ -772,6 +970,16 @@ function renderSettings() {
   preferences.querySelectorAll('input[name="schedule"]').forEach(input => {
     input.checked = data.settings.schedule.includes(Number(input.value));
   });
+  preferences.querySelectorAll('input[name="recoverySchedule"]').forEach(input => {
+    input.checked = data.settings.recoverySchedule.includes(Number(input.value));
+  });
+  const recoveryDays = data.settings.recoverySchedule.length;
+  $('#recovery-goal-summary').textContent = recoveryDays
+    ? `План: ${recoveryDays} ${plural(recoveryDays, 'день', 'дня', 'дней')} восстановления в неделю. Это гибкий ориентир.`
+    : 'Дни восстановления не выбраны. Ты можешь изменить этот ориентир в любой момент.';
+  preferences.elements.showNutritionValues.checked = data.settings.showNutritionValues;
+  preferences.elements.soundsEnabled.checked = data.settings.soundsEnabled;
+  preferences.elements.animationsEnabled.checked = data.settings.animationsEnabled;
   applyTheme();
 }
 
@@ -795,7 +1003,7 @@ function checkReminders() {
     saveData();
     sendNotification('FitTrack — время тренировки', `${data.profile.name ? `${data.profile.name}, пора` : 'Пора'} выделить время на движение.`);
   }
-  if (isScheduledDay && data.settings.recoveryReminder && minute === data.settings.recoveryReminderTime && data.settings.lastRecoveryReminderDate !== date) {
+  if (data.settings.recoverySchedule.includes(now.getDay()) && data.settings.recoveryReminder && minute === data.settings.recoveryReminderTime && data.settings.lastRecoveryReminderDate !== date) {
     data.settings.lastRecoveryReminderDate = date;
     saveData();
     sendNotification('FitTrack — время восстановления', 'Небольшой отдых и забота о себе тоже часть прогресса.');
@@ -924,7 +1132,7 @@ function renderAll() {
 }
 
 function exportData() {
-  const content = JSON.stringify({ ...data, version: 2 }, null, 2);
+  const content = JSON.stringify({ ...data, version: 3 }, null, 2);
   const blob = new Blob([content], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -949,10 +1157,14 @@ async function importData(file) {
       throw new Error('В файле нет списка тренировок или питания.');
     }
     if (!window.confirm('Импорт заменит текущие данные FitTrack. Продолжить?')) return;
-    data = normalizeData(parsed, parsed.version !== 2);
+    window.clearInterval(timerInterval);
+    timerInterval = null;
+    timerDeadline = 0;
+    data = normalizeData(parsed, Number(parsed.version || 1) < 2);
     if (!saveData()) return;
     resetWorkoutForm();
     renderAll();
+    restoreTimer();
     showToast('Данные импортированы.');
   } catch (error) {
     console.error('Не удалось импортировать резервную копию:', error);
@@ -999,10 +1211,9 @@ function initWorkoutEvents() {
   });
   $('#exercise-list').addEventListener('change', event => {
     if (event.target.matches('.set-complete') && event.target.checked) {
-      $('#timer-status').textContent = 'Отдых после подхода';
-      resetTimer();
-      toggleTimer();
-      $('#timer-status').textContent = 'Отдых после подхода';
+      const card = event.target.closest('.exercise-card');
+      const restSeconds = Number(card.querySelector('.exercise-rest').value) || data.settings.restSeconds;
+      startTimer(restSeconds, 'Отдых после подхода');
     }
   });
   $('#workout-form').addEventListener('submit', event => {
@@ -1061,6 +1272,18 @@ function initMealEvents() {
   $('#close-scanner').addEventListener('click', () => { stopScanner(); $('#scanner-dialog').close(); });
   $('#stop-scanner').addEventListener('click', () => { stopScanner(); $('#scanner-dialog').close(); });
   $('#scanner-dialog').addEventListener('close', stopScanner);
+  $('#scanner-manual-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const code = $('#scanner-manual-code').value.trim();
+    if (!/^\d{8,14}$/.test(code)) {
+      $('#scanner-status').textContent = 'Штрихкод должен содержать от 8 до 14 цифр.';
+      return;
+    }
+    $('#barcode-query').value = code;
+    stopScanner();
+    $('#scanner-dialog').close();
+    searchFood(code, true);
+  });
   $('#food-results').addEventListener('click', handleFoodAction);
   $('#favorite-foods').addEventListener('click', handleFoodAction);
   $('#meal-history').addEventListener('click', event => {
@@ -1126,27 +1349,37 @@ function initSettingsEvents() {
   $('#preferences-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
+    const previousRestSeconds = data.settings.restSeconds;
     const schedule = [...form.querySelectorAll('input[name="schedule"]:checked')].map(input => Number(input.value));
+    const recoverySchedule = [...form.querySelectorAll('input[name="recoverySchedule"]:checked')].map(input => Number(input.value));
     data.settings = {
       ...data.settings,
       weeklyGoal: Number(form.elements.weeklyGoal.value),
       weeklySetGoal: Number(form.elements.weeklySetGoal.value),
       restSeconds: Number(form.elements.restSeconds.value),
+      dailyMealsGoal: Number(form.elements.dailyMealsGoal.value),
       unit: form.elements.unit.value,
       theme: form.elements.theme.value,
       schedule,
+      recoverySchedule,
       workoutReminder: form.elements.workoutReminder.checked,
       workoutReminderTime: form.elements.workoutReminderTime.value || '18:00',
       recoveryReminder: form.elements.recoveryReminder.checked,
-      recoveryReminderTime: form.elements.recoveryReminderTime.value || '21:00'
+      recoveryReminderTime: form.elements.recoveryReminderTime.value || '21:00',
+      showNutritionValues: form.elements.showNutritionValues.checked,
+      soundsEnabled: form.elements.soundsEnabled.checked,
+      animationsEnabled: form.elements.animationsEnabled.checked
     };
     if (data.settings.workoutReminder || data.settings.recoveryReminder) {
       const permission = await requestReminderPermission();
       if (permission !== 'granted') showToast('Уведомления не разрешены. Настройки сохранены, но напоминания не появятся.');
     }
     if (saveData()) {
-      resetTimer();
+      if (!timerInterval && !data.timerState && timerRemaining === previousRestSeconds) {
+        timerRemaining = data.settings.restSeconds;
+      }
       renderAll();
+      renderTimer();
       showToast('Настройки сохранены.');
     }
   });
@@ -1157,6 +1390,7 @@ function initSettingsEvents() {
     if (!window.confirm('Удалить все тренировки, питание, шаблоны, избранное и настройки? Это действие нельзя отменить.')) return;
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(PREVIOUS_STORAGE_KEY);
       localStorage.removeItem(LEGACY_STORAGE_KEY);
     } catch (error) {
       console.error('Не удалось удалить сохранённые данные FitTrack:', error);
@@ -1164,10 +1398,15 @@ function initSettingsEvents() {
       return;
     }
     data = DEFAULT_DATA();
+    window.clearInterval(timerInterval);
+    timerInterval = null;
+    timerDeadline = 0;
+    timerRemaining = data.settings.restSeconds;
     resetWorkoutForm();
     currentFoodResults = [];
     setFoodStatus('');
-    resetTimer();
+    $('#timer-status').textContent = 'Таймер готов';
+    renderTimer();
     renderFoodLists();
     renderAll();
     showToast('Данные удалены.');
@@ -1200,10 +1439,19 @@ function init() {
   initProgressEvents();
   $('#timer-toggle').addEventListener('click', toggleTimer);
   $('#timer-reset').addEventListener('click', resetTimer);
+  $('#timer-minus').addEventListener('click', () => adjustTimer(-15));
+  $('#timer-plus').addEventListener('click', () => adjustTimer(15));
+  $('#timer-skip').addEventListener('click', skipTimer);
+  $('#floating-timer').addEventListener('click', () => showPage('training'));
+  document.addEventListener('visibilitychange', () => {
+    if (!timerInterval) return;
+    timerRemaining = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
+    if (timerRemaining <= 0) finishTimer();
+    else renderTimer();
+  });
   $('#today-label').textContent = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toLocaleUpperCase('ru-RU');
   renderAll();
-  timerRemaining = data.settings.restSeconds;
-  renderTimer();
+  restoreTimer();
   reminderInterval = window.setInterval(checkReminders, 30000);
 
   window.addEventListener('beforeinstallprompt', event => {

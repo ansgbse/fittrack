@@ -289,3 +289,63 @@ input[type="checkbox"]{accent-color:var(--green)}
   .barcode-row .button{padding:0 6px;font-size:9px}
   .calendar-day,.calendar-blank{min-height:32px}
 }
+
+.app-shell{padding-bottom:calc(118px + env(safe-area-inset-bottom))}
+.bottom-nav{
+  bottom:calc(10px + env(safe-area-inset-bottom));
+  width:min(560px,calc(100% - 24px));
+  height:68px;
+  padding:6px 8px;
+  overflow:hidden;
+  border:1px solid #ffffff20;
+  border-radius:24px;
+  background:linear-gradient(145deg,#282d28d9,#151915dc 55%,#202520d9);
+  box-shadow:0 12px 38px #0009,inset 0 1px #ffffff18,0 0 24px #c4ff3508;
+  backdrop-filter:blur(24px) saturate(155%);
+  -webkit-backdrop-filter:blur(24px) saturate(155%);
+}
+.bottom-nav::before{position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(115deg,#ffffff12,transparent 38%,#ffffff05 72%,transparent)}
+.nav-item{position:relative;z-index:1;gap:4px;color:#a6aca4;font-size:9px;font-weight:600;transition:color .2s,transform .2s}
+.nav-icon{width:21px;height:21px;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s,filter .2s}
+.nav-item.active{color:var(--green)}
+.nav-item.active .nav-icon{transform:translateY(-1px);filter:drop-shadow(0 0 6px #c4ff3560)}
+.nav-item.active::after{position:absolute;bottom:-2px;width:13px;height:2px;border-radius:4px;background:var(--green);box-shadow:0 0 9px #c4ff3580;content:""}
+.nav-item:active{transform:scale(.94)}
+.timer-controls{display:grid;justify-items:end;gap:7px}
+.timer-adjust,.timer-actions{display:flex;gap:6px}
+.timer-adjust .button,.timer-actions .button{min-height:34px;padding:0 10px;font-size:10px}
+.timer-actions .icon-button{width:36px;padding:0;font-size:17px}
+.floating-timer{
+  position:fixed;z-index:6;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  display:flex;align-items:center;gap:9px;padding:9px 15px;border:1px solid #c4ff3555;border-radius:16px;
+  background:linear-gradient(145deg,#273020eF,#161b15f2);color:var(--text);box-shadow:0 8px 26px #0009,0 0 18px #c4ff3515;
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);font-size:10px;cursor:pointer
+}
+.floating-timer strong{color:var(--green);font-size:15px;font-variant-numeric:tabular-nums}
+.floating-timer-indicator{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 9px var(--green)}
+.exercise-rest-setting{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 9px;color:var(--muted);font-size:9px}
+.exercise-rest-setting input{width:115px;height:34px;padding:0 8px}
+.meal-regularity{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:10px}
+.scanner-viewport{position:relative;overflow:hidden;border:1px solid #303930;border-radius:13px;background:#050605}
+.scanner-dialog .scanner-viewport video{display:block;width:100%;height:min(48vh,360px);max-height:unset;border-radius:0}
+.scanner-frame{position:absolute;inset:22% 12%;border:1px solid #c4ff3590;border-radius:16px;box-shadow:0 0 0 999px #0003,inset 0 0 22px #c4ff3510;pointer-events:none}
+.scanner-frame::after{position:absolute;top:50%;left:5%;right:5%;height:1px;background:linear-gradient(90deg,transparent,var(--green),transparent);box-shadow:0 0 10px var(--green);content:"";animation:scan-line 2s ease-in-out infinite}
+@keyframes scan-line{0%,100%{transform:translateY(-45px);opacity:.45}50%{transform:translateY(45px);opacity:1}}
+.scanner-manual-form{margin:10px 0 13px}
+.scanner-manual-form .inline-controls input{min-width:0}
+.scanner-manual-form .field-label{margin-bottom:6px}
+@media(max-width:420px){
+  .app-shell{padding-right:14px;padding-left:14px}
+  .bottom-nav{width:calc(100% - 20px);padding-right:3px;padding-left:3px}
+  .nav-item{gap:3px;font-size:7px}
+  .nav-icon{width:19px;height:19px}
+  .timer-card{align-items:flex-start}
+  .timer-controls{gap:6px}
+  .timer-adjust .button,.timer-actions .button{min-height:32px;padding:0 7px;font-size:9px}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .bottom-nav,.floating-timer{background:#171b17}
+}
+:root[data-animations="off"] *, :root[data-animations="off"] *::before, :root[data-animations="off"] *::after{
+  scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important
+}

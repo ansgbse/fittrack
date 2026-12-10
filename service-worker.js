@@ -1,9 +1,10 @@
-const CACHE_NAME = 'fittrack-shell-v2.1';
+const CACHE_NAME = 'fittrack-shell-v3.0.1';
 const APP_FILES = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './zxing-browser.min.js',
   './manifest.json',
   './icon.svg',
   './icon-192.png',

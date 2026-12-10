@@ -20,7 +20,7 @@ foreach ($port in 8765..8770) {
     if ($port -eq 8765) {
       try {
         $existing = Invoke-WebRequest -Uri $candidate -UseBasicParsing -TimeoutSec 3
-        if ($existing.StatusCode -eq 200 -and $existing.Content.Contains('FitTrack 2.0')) {
+        if ($existing.StatusCode -eq 200 -and $existing.Content.Contains('FitTrack 3.0')) {
           Write-Host "FitTrack is already running at $candidate. Reusing this address keeps existing local data."
           Start-Process $candidate
           return

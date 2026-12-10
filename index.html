@@ -12,12 +12,12 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
-  <title>FitTrack 2.0 — твой ритм</title>
+  <title>FitTrack 3.0 — твой ритм</title>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">2.0</span></span></a>
+      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">3.0</span></span></a>
       <button class="avatar" id="profile-button" aria-label="Настройки профиля">FT</button>
     </header>
 
@@ -67,7 +67,10 @@
 
         <div class="timer-card panel" id="rest-timer">
           <div><p class="eyebrow">ОТДЫХ МЕЖДУ ПОДХОДАМИ</p><strong id="timer-display">01:30</strong><span id="timer-status">Таймер готов</span></div>
-          <div class="timer-actions"><button class="button button-outline" id="timer-toggle" type="button">Старт</button><button class="button button-outline icon-button" id="timer-reset" type="button" aria-label="Сбросить таймер">↺</button></div>
+          <div class="timer-controls">
+            <div class="timer-adjust"><button class="button button-outline" id="timer-minus" type="button" aria-label="Уменьшить время на 15 секунд">−15</button><button class="button button-outline" id="timer-plus" type="button" aria-label="Увеличить время на 15 секунд">+15</button></div>
+            <div class="timer-actions"><button class="button button-outline" id="timer-toggle" type="button">Старт</button><button class="button button-outline" id="timer-skip" type="button">Пропустить</button><button class="button button-outline icon-button" id="timer-reset" type="button" aria-label="Сбросить таймер">↺</button></div>
+          </div>
         </div>
 
         <div class="section-heading"><div><p class="eyebrow">ТВОЙ ПУТЬ</p><h2>История тренировок</h2></div><span class="muted" id="history-count">0 записей</span></div>
@@ -83,6 +86,7 @@
             <div><span>Жиры</span><strong id="nutrition-fat">0 г</strong></div>
             <div><span>Углеводы</span><strong id="nutrition-carbs">0 г</strong></div>
           </div>
+          <p class="meal-regularity" id="meal-regularity"></p>
         </div>
 
         <form id="food-search-form" class="panel search-panel">
@@ -157,19 +161,26 @@
         </form>
 
         <form id="preferences-form" class="panel settings-panel">
-          <div class="panel-heading"><div><span class="step-number">02</span><h2>Тренировки и оформление</h2></div></div>
+          <div class="panel-heading"><div><span class="step-number">02</span><h2>Цели и оформление</h2></div></div>
           <div class="input-grid">
             <label><span>Тренировок в неделю</span><input name="weeklyGoal" type="number" min="0" max="14" step="1"></label>
             <label><span>Подходов в неделю</span><input name="weeklySetGoal" type="number" min="0" max="500" step="1"></label>
             <label><span>Отдых между подходами, сек</span><input name="restSeconds" type="number" min="5" max="3600" step="5"></label>
+            <label><span>Ориентир регулярности питания, приёмов в день</span><input name="dailyMealsGoal" type="number" min="0" max="12" step="1"></label>
             <label><span>Единицы веса</span><select name="unit"><option value="kg">Килограммы (кг)</option><option value="lb">Фунты (фунты)</option></select></label>
             <label><span>Цвет акцента</span><select name="theme"><option value="green">Неоново-зелёный</option><option value="lime">Салатовый</option><option value="violet">Фиолетовый</option></select></label>
           </div>
           <fieldset class="schedule-fieldset"><legend>Дни тренировок</legend><div class="day-picker">
             <label><input type="checkbox" name="schedule" value="1"><span>Пн</span></label><label><input type="checkbox" name="schedule" value="2"><span>Вт</span></label><label><input type="checkbox" name="schedule" value="3"><span>Ср</span></label><label><input type="checkbox" name="schedule" value="4"><span>Чт</span></label><label><input type="checkbox" name="schedule" value="5"><span>Пт</span></label><label><input type="checkbox" name="schedule" value="6"><span>Сб</span></label><label><input type="checkbox" name="schedule" value="0"><span>Вс</span></label>
           </div></fieldset>
+          <fieldset class="schedule-fieldset"><legend>Дни восстановления — твой ориентир</legend><div class="day-picker">
+            <label><input type="checkbox" name="recoverySchedule" value="1"><span>Пн</span></label><label><input type="checkbox" name="recoverySchedule" value="2"><span>Вт</span></label><label><input type="checkbox" name="recoverySchedule" value="3"><span>Ср</span></label><label><input type="checkbox" name="recoverySchedule" value="4"><span>Чт</span></label><label><input type="checkbox" name="recoverySchedule" value="5"><span>Пт</span></label><label><input type="checkbox" name="recoverySchedule" value="6"><span>Сб</span></label><label><input type="checkbox" name="recoverySchedule" value="0"><span>Вс</span></label>
+          </div><p class="api-note" id="recovery-goal-summary"></p></fieldset>
           <div class="reminder-setting"><label><input type="checkbox" name="workoutReminder"><span>Напоминать о тренировках</span></label><input name="workoutReminderTime" type="time" aria-label="Время напоминания о тренировке"></div>
           <div class="reminder-setting"><label><input type="checkbox" name="recoveryReminder"><span>Напоминать о восстановлении</span></label><input name="recoveryReminderTime" type="time" aria-label="Время напоминания о восстановлении"></div>
+          <div class="reminder-setting"><label><input type="checkbox" name="showNutritionValues"><span>Показывать числа пищевой ценности</span></label></div>
+          <div class="reminder-setting"><label><input type="checkbox" name="soundsEnabled"><span>Звуковой сигнал таймера</span></label></div>
+          <div class="reminder-setting"><label><input type="checkbox" name="animationsEnabled"><span>Анимации интерфейса</span></label></div>
           <p class="api-note">Напоминания срабатывают, пока приложение открыто. Для уведомлений браузер запросит разрешение.</p>
           <button class="button button-primary" type="submit">Сохранить настройки</button>
         </form>
@@ -186,12 +197,15 @@
     </main>
 
     <nav class="bottom-nav" aria-label="Основная навигация">
-      <button class="nav-item active" data-page="home"><span class="nav-icon">⌂</span><span>Главная</span></button>
-      <button class="nav-item" data-page="training"><span class="nav-icon">↗</span><span>Тренировки</span></button>
-      <button class="nav-item" data-page="nutrition"><span class="nav-icon">◉</span><span>Питание</span></button>
-      <button class="nav-item" data-page="progress"><span class="nav-icon">▥</span><span>Прогресс</span></button>
-      <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span>Настройки</span></button>
+      <button class="nav-item active" data-page="home"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Главная</span></button>
+      <button class="nav-item" data-page="training"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16M18 4v16M3 9v6m18-6v6M6 12h12"/></svg><span>Тренировки</span></button>
+      <button class="nav-item" data-page="nutrition"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg><span>Питание</span></button>
+      <button class="nav-item" data-page="progress"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m8 10V4m8 16v-7"/></svg><span>Прогресс</span></button>
+      <button class="nav-item" data-page="settings"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 1.1 1.9-2 2-1.9-1.1a7 7 0 0 1-2 .8l-.6 2.2h-3l-.6-2.2a7 7 0 0 1-2-.8L6.5 19l-2-2L5.6 15a7 7 0 0 1-.8-2L2.5 12.4v-3L4.8 9a7 7 0 0 1 .8-2L4.5 5.1l2-2L8.4 4.2a7 7 0 0 1 2-.8l.6-2.2h3l.6 2.2a7 7 0 0 1 2 .8l1.9-1.1 2 2-1.1 1.9a7 7 0 0 1 .8 2l2.2.6v3l-2.2.6a7 7 0 0 1-.8 2z"/></svg><span>Настройки</span></button>
     </nav>
+    <button id="floating-timer" class="floating-timer hidden" type="button" aria-label="Открыть таймер отдыха">
+      <span class="floating-timer-indicator"></span><span>Отдых</span><strong id="floating-timer-display">01:30</strong>
+    </button>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
 
@@ -199,6 +213,7 @@
     <div class="exercise-card">
       <div class="exercise-top"><input class="exercise-name" aria-label="Название упражнения" maxlength="60" placeholder="Название упражнения" required><button type="button" class="exercise-history-button">История</button><button type="button" class="remove-exercise" aria-label="Удалить упражнение">×</button></div>
       <label class="field-label">Заметка к упражнению<textarea class="exercise-note" maxlength="300" placeholder="Техника, самочувствие или подсказка"></textarea></label>
+      <label class="exercise-rest-setting"><span>Отдых для этого упражнения, сек</span><input class="exercise-rest" type="number" min="5" max="3600" step="5" inputmode="numeric" placeholder="Общий таймер"></label>
       <div class="set-heading"><span>Подходы</span><span>Вес · <b class="unit-label">кг</b></span><span>Повторы</span><span>Готово</span><span></span></div>
       <div class="set-list"></div>
       <button type="button" class="text-button add-set">＋ Добавить подход</button>
@@ -215,8 +230,9 @@
   </template>
   <dialog id="scanner-dialog" class="scanner-dialog">
     <div class="scanner-heading"><h2>Сканировать штрихкод</h2><button class="remove-exercise" id="close-scanner" type="button" aria-label="Закрыть">×</button></div>
-    <video id="scanner-video" playsinline muted></video>
+    <div class="scanner-viewport"><video id="scanner-video" playsinline muted></video><span class="scanner-frame" aria-hidden="true"></span></div>
     <p id="scanner-status" class="muted">Разреши доступ к камере, чтобы начать.</p>
+    <form id="scanner-manual-form" class="scanner-manual-form"><label class="field-label" for="scanner-manual-code">Введи штрихкод вручную</label><div class="inline-controls"><input id="scanner-manual-code" inputmode="numeric" autocomplete="off" placeholder="8–14 цифр"><button class="button button-primary" type="submit">Найти</button></div></form>
     <button class="button button-outline full-width" id="stop-scanner" type="button">Закрыть камеру</button>
   </dialog>
   <script src="app.js" defer></script>
