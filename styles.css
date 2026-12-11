@@ -1,5 +1,6 @@
 :root{color-scheme:dark;--bg:#090b09;--panel:#111411;--panel2:#171b17;--line:#252a25;--green:#c4ff35;--green-dim:#8dbb27;--text:#f2f4ef;--muted:#858b83;--font:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
-*{box-sizing:border-box}
+/* Keep scrolling and pinch-to-zoom; disable double-tap zoom. */
+*{box-sizing:border-box;touch-action:manipulation}
 html{background:var(--bg);scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;-webkit-font-smoothing:antialiased}
 button,input{font:inherit}
@@ -349,3 +350,23 @@ input[type="checkbox"]{accent-color:var(--green)}
 :root[data-animations="off"] *, :root[data-animations="off"] *::before, :root[data-animations="off"] *::after{
   scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important
 }
+
+/* Workout gestures: keep vertical scrolling and pinch zoom native. */
+.set-swipe{position:relative;overflow:hidden;border-radius:8px;isolation:isolate}
+.set-swipe,.set-swipe *{touch-action:pan-y pinch-zoom}
+.set-swipe .set-row{position:relative;z-index:1;transform:translateX(var(--set-offset,0px));transition:transform 200ms cubic-bezier(.2,.8,.2,1)}
+.set-swipe.set-open{--set-offset:-86px}
+.set-swipe.set-dragging .set-row{transition:none!important}
+.swipe-remove-set{position:absolute;inset:0 0 0 auto;width:86px;padding:0 4px;visibility:hidden;border:0;border-radius:0 8px 8px 0;background:#ba303e;color:#fff;font-size:12px;font-weight:700;transition:visibility 0s linear 200ms}
+.set-open .swipe-remove-set,.set-dragging .swipe-remove-set,.set-removing .swipe-remove-set{visibility:visible;transition-delay:0s}
+.set-swipe.set-removing{pointer-events:none;animation:set-collapse 210ms cubic-bezier(.25,.65,.25,1) both}
+@keyframes set-collapse{from{height:var(--set-height);opacity:1}to{height:0;margin-bottom:-6px;opacity:0}}
+.set-added,.exercise-added{animation:workout-enter 230ms cubic-bezier(.2,.8,.2,1) both}
+.page.active{animation:workout-enter 250ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes workout-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+
+:root[data-animations="off"] .swipe-remove-set{transition-delay:0s}
+@media (prefers-reduced-motion:reduce){.swipe-remove-set{transition-delay:0s}}

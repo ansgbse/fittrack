@@ -46,6 +46,7 @@ let foodSearchController = null;
 let foodItemsByKey = new Map();
 let calendarDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedCalendarDate = today();
+let scannerSession = 0;
 let scannerStream = null;
 let scannerFrame = 0;
 let scannerControls = null;
@@ -233,7 +234,7 @@ function showPage(name) {
   $$('.page').forEach(page => page.classList.toggle('active', page.id === `page-${name}`));
   $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === name));
   $('#app-main').focus({ preventScroll: true });
-  window.scrollTo({ top: 0, behavior: data.settings.animationsEnabled ? 'smooth' : 'auto' });
+  window.scrollTo({ top: 0, behavior: motionEnabled() ? 'smooth' : 'instant' });
 }
 
 function emptyMessage(message) {
@@ -342,18 +343,19 @@ function renderWeeklyChart() {
 }
 
 function reindexSets(list) {
-  list.querySelectorAll('.set-row').forEach((row, index) => {
+  list.querySelectorAll('.set-swipe:not(.set-removing) .set-row').forEach((row, index) => {
     row.querySelector('.set-index').textContent = String(index + 1).padStart(2, '0');
   });
 }
 
-function addSetRow(list, set = {}) {
+function addSetRow(list, set = {}, animate = false) {
   const fragment = $('#set-template').content.cloneNode(true);
   const row = fragment.querySelector('.set-row');
   row.dataset.setId = set.id || makeId();
   row.querySelector('.set-weight').value = set.weight === undefined ? '' : formatNumber(fromKg(set.weight)).replace(/\s/g, '').replace(',', '.');
   row.querySelector('.set-reps').value = set.reps || '';
   row.querySelector('.set-complete').checked = Boolean(set.completed);
+  if (animate) fragment.querySelector('.set-swipe').classList.add('set-added');
   list.appendChild(fragment);
   reindexSets(list);
 }
@@ -368,6 +370,7 @@ function addExercise(exercise = null) {
   const setList = card.querySelector('.set-list');
   const sets = exercise?.sets?.length ? exercise.sets : [{}];
   sets.forEach(set => addSetRow(setList, set));
+  if (!exercise) card.classList.add('exercise-added');
   $('#exercise-list').appendChild(fragment);
   updateExerciseCount();
   if (!exercise) card.querySelector('.exercise-name').focus();
@@ -384,7 +387,7 @@ function readFormExercises() {
     name: card.querySelector('.exercise-name').value.trim(),
     note: card.querySelector('.exercise-note').value.trim(),
     restSeconds: Number(card.querySelector('.exercise-rest').value) || null,
-    sets: [...card.querySelectorAll('.set-row')].map(row => ({
+    sets: [...card.querySelectorAll('.set-swipe:not(.set-removing) .set-row')].map(row => ({
       id: row.dataset.setId || makeId(),
       weight: Math.max(0, toKg(Number(row.querySelector('.set-weight').value) || 0)),
       reps: Math.max(0, Number(row.querySelector('.set-reps').value) || 0),
@@ -522,15 +525,19 @@ async function sendNotification(title, body) {
   }
 }
 
-function finishTimer() {
+function setTimerReady(status = 'Таймер готов') {
   window.clearInterval(timerInterval);
   timerInterval = null;
   timerDeadline = 0;
-  timerRemaining = 0;
+  timerRemaining = data.settings.restSeconds;
   data.timerState = null;
   saveData();
+  $('#timer-status').textContent = status;
   renderTimer();
-  $('#timer-status').textContent = 'Время отдыха завершено';
+}
+
+function finishTimer() {
+  setTimerReady('Отдых завершён · таймер готов');
   showToast('Пора к следующему подходу.');
   if (data.settings.soundsEnabled) playTimerSignal();
   if (document.hidden) sendNotification('FitTrack', 'Время отдыха завершено. Можно продолжать тренировку.');
@@ -596,6 +603,10 @@ function startTimer(seconds, status = 'Идёт отдых') {
 function toggleTimer() {
   if (timerInterval) {
     timerRemaining = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
+    if (!timerRemaining) {
+      finishTimer();
+      return;
+    }
     window.clearInterval(timerInterval);
     timerInterval = null;
     timerDeadline = 0;
@@ -628,25 +639,11 @@ function adjustTimer(seconds) {
 }
 
 function skipTimer() {
-  window.clearInterval(timerInterval);
-  timerInterval = null;
-  timerDeadline = 0;
-  timerRemaining = 0;
-  data.timerState = null;
-  saveData();
-  $('#timer-status').textContent = 'Отдых пропущен';
-  renderTimer();
+  setTimerReady('Отдых пропущен · таймер готов');
 }
 
 function resetTimer() {
-  window.clearInterval(timerInterval);
-  timerInterval = null;
-  timerDeadline = 0;
-  timerRemaining = data.settings.restSeconds;
-  data.timerState = null;
-  saveData();
-  $('#timer-status').textContent = 'Таймер готов';
-  renderTimer();
+  setTimerReady();
 }
 
 function restoreTimer() {
@@ -660,10 +657,7 @@ function restoreTimer() {
     ? Math.max(0, Math.ceil((saved.endsAt - Date.now()) / 1000))
     : saved.remainingSeconds;
   if (!timerRemaining) {
-    data.timerState = null;
-    $('#timer-status').textContent = 'Время отдыха завершено';
-    saveData();
-    renderTimer();
+    setTimerReady('Отдых завершён · таймер готов');
     return;
   }
   if (saved.running) {
@@ -852,36 +846,51 @@ function addFoodToDiary(food, grams) {
 async function startScanner() {
   const dialog = $('#scanner-dialog');
   const status = $('#scanner-status');
-  if (!dialog.open) dialog.showModal();
+  if (dialog.open) return;
+  dialog.showModal();
+  const session = ++scannerSession;
+  const isCurrent = () => session === scannerSession && dialog.open;
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     status.textContent = 'Камера доступна только на защищённом сайте или localhost. Можно ввести штрихкод вручную.';
     return;
   }
   status.textContent = 'Запрашиваем доступ к камере…';
+  const previousVideo = $('#scanner-video');
+  const video = previousVideo.cloneNode(false);
+  previousVideo.replaceWith(video);
   try {
-    scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-    const video = $('#scanner-video');
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    if (!isCurrent()) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    scannerStream = stream;
     video.srcObject = scannerStream;
     await video.play();
+    if (!isCurrent()) return;
     if (typeof window.BarcodeDetector === 'function') {
       const supported = typeof BarcodeDetector.getSupportedFormats === 'function'
         ? await BarcodeDetector.getSupportedFormats()
         : ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'];
+      if (!isCurrent()) return;
       const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'code_128'].filter(format => supported.includes(format));
       if (!formats.length) throw new Error('В браузере нет подходящего формата штрихкода.');
       const detector = new BarcodeDetector({ formats });
       status.textContent = 'Наведи камеру на штрихкод продукта.';
       const scan = async () => {
-        if (!scannerStream || !dialog.open) return;
+        if (!isCurrent()) return;
         try {
           const codes = await detector.detect(video);
+          if (!isCurrent()) return;
           if (codes.length && codes[0].rawValue) {
             handleScannedBarcode(codes[0].rawValue);
             return;
           }
         } catch (error) {
+          if (!isCurrent()) return;
           console.error('Ошибка сканирования штрихкода:', error);
           status.textContent = 'Не удалось прочитать код. Попробуй ввести его вручную.';
+          stopScanner();
           return;
         }
         scannerFrame = window.setTimeout(scan, 250);
@@ -892,13 +901,16 @@ async function startScanner() {
 
     status.textContent = 'Загружаем сканер для Safari…';
     await loadZXing();
-    if (!scannerStream || !dialog.open) return;
+    if (!isCurrent()) return;
     const reader = new window.ZXingBrowser.BrowserMultiFormatReader();
     status.textContent = 'Наведи заднюю камеру на штрихкод продукта.';
-    scannerControls = await reader.decodeFromStream(scannerStream, video, result => {
-      if (result && scannerStream && dialog.open) handleScannedBarcode(result.getText());
+    const controls = await reader.decodeFromStream(stream, video, result => {
+      if (result && isCurrent()) handleScannedBarcode(result.getText());
     });
+    if (isCurrent()) scannerControls = controls;
+    else controls.stop();
   } catch (error) {
+    if (!isCurrent()) return;
     console.error('Не удалось открыть камеру:', error);
     const denied = error.name === 'NotAllowedError' || error.name === 'SecurityError';
     status.textContent = denied
@@ -937,6 +949,7 @@ function handleScannedBarcode(code) {
 }
 
 function stopScanner() {
+  ++scannerSession;
   window.clearTimeout(scannerFrame);
   if (scannerControls) {
     scannerControls.stop();
@@ -1181,7 +1194,104 @@ function initNavigation() {
   $('#profile-button').addEventListener('click', () => showPage('settings'));
 }
 
+function motionEnabled() {
+  return data.settings.animationsEnabled && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function removeSet(shell, keepFocus = false) {
+  if (!shell || shell.classList.contains('set-removing')) return;
+  const list = shell.parentElement;
+  const sets = [...list.querySelectorAll('.set-swipe:not(.set-removing)')];
+  if (sets.length < 2) {
+    showToast('В упражнении должен остаться хотя бы один подход.');
+    return;
+  }
+  const neighbor = sets[sets.indexOf(shell) + 1] || sets[sets.indexOf(shell) - 1];
+  if (motionEnabled()) {
+    shell.style.setProperty('--set-height', `${shell.offsetHeight}px`);
+    shell.classList.add('set-removing');
+    shell.querySelectorAll('input, button').forEach(control => { control.disabled = true; });
+    window.setTimeout(() => shell.remove(), 220);
+  } else {
+    shell.remove();
+  }
+  reindexSets(list);
+  if (keepFocus) neighbor?.querySelector('.remove-set')?.focus({ preventScroll: true });
+}
+
+function initSetSwipes(list) {
+  const revealWidth = 86;
+  let open = null;
+  let gesture = null;
+  let blockClick = false;
+
+  function reveal(shell, visible) {
+    shell.classList.toggle('set-open', visible);
+    shell.querySelector('.swipe-remove-set').tabIndex = visible ? 0 : -1;
+    shell.style.removeProperty('--set-offset');
+    open = visible ? shell : open === shell ? null : open;
+  }
+
+  function endGesture(event, cancelled = false) {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const { shell, startX, startY, wasOpen, dragging } = gesture;
+    gesture = null;
+    shell.classList.remove('set-dragging');
+    if (!dragging) return;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    if (cancelled) reveal(shell, wasOpen);
+    else reveal(shell, wasOpen ? dx < 30 : dx <= -38 && Math.abs(dx) > Math.abs(dy));
+    if (shell.hasPointerCapture(event.pointerId)) shell.releasePointerCapture(event.pointerId);
+  }
+
+  list.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    blockClick = false;
+    const shell = event.target.closest('.set-swipe:not(.set-removing)');
+    if (open && open !== shell) reveal(open, false);
+    if (!shell || event.pointerType !== 'touch' || event.target.closest('.swipe-remove-set')) return;
+    gesture = { shell, id: event.pointerId, startX: event.clientX, startY: event.clientY, wasOpen: open === shell, dragging: false };
+  });
+  list.addEventListener('pointermove', event => {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const { shell, startX, startY, wasOpen } = gesture;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    if (!gesture.dragging) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { gesture = null; return; }
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.25 || (!wasOpen && dx > 0)) return;
+      gesture.dragging = true;
+      blockClick = true;
+      shell.classList.add('set-dragging');
+      shell.setPointerCapture(event.pointerId);
+    }
+    const offset = Math.max(-revealWidth, Math.min(0, (wasOpen ? -revealWidth : 0) + dx));
+    shell.style.setProperty('--set-offset', `${offset}px`);
+  });
+  list.addEventListener('pointerup', event => endGesture(event));
+  list.addEventListener('pointercancel', event => endGesture(event, true));
+  list.addEventListener('lostpointercapture', event => endGesture(event, true));
+  list.addEventListener('click', event => {
+    if (!blockClick || event.detail === 0) return;
+    blockClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('pointerdown', event => {
+    if (open && !open.contains(event.target)) reveal(open, false);
+  });
+  list.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && open) {
+      const row = open;
+      reveal(row, false);
+      row.querySelector('.remove-set').focus({ preventScroll: true });
+    }
+  });
+}
+
 function initWorkoutEvents() {
+  initSetSwipes($('#exercise-list'));
   $('#add-exercise').addEventListener('click', () => addExercise());
   $('#apply-template').addEventListener('click', applyTemplate);
   $('#save-template').addEventListener('click', () => saveTemplate());
@@ -1193,15 +1303,9 @@ function initWorkoutEvents() {
       card.remove();
       updateExerciseCount();
     } else if (event.target.closest('.add-set')) {
-      addSetRow(card.querySelector('.set-list'));
-    } else if (event.target.closest('.remove-set')) {
-      const list = card.querySelector('.set-list');
-      if (list.querySelectorAll('.set-row').length === 1) {
-        showToast('В упражнении должен остаться хотя бы один подход.');
-        return;
-      }
-      event.target.closest('.set-row').remove();
-      reindexSets(list);
+      addSetRow(card.querySelector('.set-list'), {}, true);
+    } else if (event.target.closest('.remove-set, .swipe-remove-set')) {
+      removeSet(event.target.closest('.set-swipe'), event.detail === 0);
     } else if (event.target.closest('.exercise-history-button')) {
       const timeline = card.querySelector('.exercise-timeline');
       const name = card.querySelector('.exercise-name').value.trim();
@@ -1271,7 +1375,14 @@ function initMealEvents() {
   $('#scan-barcode').addEventListener('click', startScanner);
   $('#close-scanner').addEventListener('click', () => { stopScanner(); $('#scanner-dialog').close(); });
   $('#stop-scanner').addEventListener('click', () => { stopScanner(); $('#scanner-dialog').close(); });
-  $('#scanner-dialog').addEventListener('close', stopScanner);
+  $('#scanner-dialog').addEventListener('close', event => {
+    if (!event.currentTarget.open) stopScanner();
+  });
+  window.addEventListener('pagehide', () => {
+    const dialog = $('#scanner-dialog');
+    if (dialog.open) dialog.close();
+    stopScanner();
+  });
   $('#scanner-manual-form').addEventListener('submit', event => {
     event.preventDefault();
     const code = $('#scanner-manual-code').value.trim();
@@ -1443,12 +1554,14 @@ function init() {
   $('#timer-plus').addEventListener('click', () => adjustTimer(15));
   $('#timer-skip').addEventListener('click', skipTimer);
   $('#floating-timer').addEventListener('click', () => showPage('training'));
-  document.addEventListener('visibilitychange', () => {
-    if (!timerInterval) return;
+  function syncTimerOnReturn() {
+    if (document.hidden || !timerInterval) return;
     timerRemaining = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
     if (timerRemaining <= 0) finishTimer();
     else renderTimer();
-  });
+  }
+  document.addEventListener('visibilitychange', syncTimerOnReturn);
+  window.addEventListener('pageshow', syncTimerOnReturn);
   $('#today-label').textContent = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toLocaleUpperCase('ru-RU');
   renderAll();
   restoreTimer();

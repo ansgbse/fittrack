@@ -221,11 +221,14 @@
     </div>
   </template>
   <template id="set-template">
-    <div class="set-row">
-      <span class="set-index"></span><input class="set-weight" type="number" min="0" max="2000" step="0.5" placeholder="Вес" aria-label="Вес подхода" required>
-      <input class="set-reps" type="number" min="1" max="1000" step="1" placeholder="Повторы" aria-label="Повторы в подходе" required>
-      <label class="set-check-label"><input class="set-complete" type="checkbox" aria-label="Подход выполнен"><span></span></label>
-      <button type="button" class="remove-set" aria-label="Удалить подход">×</button>
+    <div class="set-swipe">
+      <button type="button" class="swipe-remove-set" aria-label="Удалить подход" tabindex="-1">Удалить</button>
+      <div class="set-row">
+        <span class="set-index"></span><input class="set-weight" type="number" min="0" max="2000" step="0.5" placeholder="Вес" aria-label="Вес подхода" required>
+        <input class="set-reps" type="number" min="1" max="1000" step="1" placeholder="Повторы" aria-label="Повторы в подходе" required>
+        <label class="set-check-label"><input class="set-complete" type="checkbox" aria-label="Подход выполнен"><span></span></label>
+        <button type="button" class="remove-set" aria-label="Удалить подход">×</button>
+      </div>
     </div>
   </template>
   <dialog id="scanner-dialog" class="scanner-dialog">
