@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fittrack-shell-v3.0.5';
+const CACHE_NAME = 'fittrack-shell-v3.0.6';
 const APP_FILES = [
   './',
   './index.html',

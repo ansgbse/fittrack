@@ -787,7 +787,9 @@ async function searchFood(query, barcode = false) {
       }
       const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(value)}.json?fields=code,product_name,product_name_ru,brands,nutriments,ingredients_text,ingredients_text_ru,ingredients_text_en,image_front_small_url,image_url`;
       const response = await fetchFoodJson(url, controller.signal);
-      foods = response.status === 1 && response.product ? [productFromApi({ ...response.product, code: response.code || value })] : [];
+      foods = response.product && Object.keys(response.product).length
+        ? [productFromApi({ ...response.product, code: response.code || value })]
+        : [];
     } else {
       const params = new URLSearchParams({
         search_terms: value,
@@ -805,7 +807,12 @@ async function searchFood(query, barcode = false) {
     if (foodSearchController !== controller) return;
     currentFoodResults = foods;
     renderFoodLists();
-    setFoodStatus(foods.length ? `Найдено продуктов: ${foods.length}` : 'Ничего не найдено. Проверь название или добавь запись вручную.', foods.length ? 'success' : 'empty');
+    setFoodStatus(
+      foods.length ? `Найдено продуктов: ${foods.length}` : barcode
+        ? 'Продукт с таким штрихкодом не найден. Проверь номер или добавь запись вручную.'
+        : 'Ничего не найдено. Проверь название или добавь запись вручную.',
+      foods.length ? 'success' : 'empty'
+    );
   } catch (error) {
     if (error.name === 'AbortError' && foodSearchController !== controller) return;
     if (error.name === 'AbortError') setFoodStatus('Поиск занял слишком много времени. Проверь интернет и попробуй ещё раз.', 'error');
