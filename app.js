@@ -1,9 +1,11 @@
-const STORAGE_KEY = 'fittrack-data-v3';
-const PREVIOUS_STORAGE_KEY = 'fittrack-data-v2';
+const STORAGE_KEY = 'fittrack-data-v4';
+const PREVIOUS_STORAGE_KEY = 'fittrack-data-v3';
+const OLDER_STORAGE_KEY = 'fittrack-data-v2';
 const LEGACY_STORAGE_KEY = 'fittrack-data-v1';
+const LAST_SAVED_KEY = 'fittrack-last-saved-v4';
 const DEFAULT_SETTINGS = {
-  weeklyGoal: 3,
-  weeklySetGoal: 45,
+  weeklyGoal: 0,
+  weeklySetGoal: 0,
   restSeconds: 90,
   dailyMealsGoal: 3,
   unit: 'kg',
@@ -21,14 +23,17 @@ const DEFAULT_SETTINGS = {
   lastRecoveryReminderDate: ''
 };
 const DEFAULT_DATA = () => ({
-  version: 3,
+  version: 4,
   profile: { name: '', bodyWeight: null, height: null },
   settings: { ...DEFAULT_SETTINGS },
   timerState: null,
   workouts: [],
   meals: [],
   templates: [],
-  favorites: []
+  favorites: [],
+  exerciseFavorites: [],
+  customExercises: [],
+  restDays: []
 });
 const localDateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const today = () => localDateKey(new Date());
@@ -36,6 +41,9 @@ const makeId = () => `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 
+let dataStorageSource = null;
+let dataLoadWarning = '';
+let dataWritesBlocked = false;
 let data = loadData();
 let toastTimer;
 let deferredInstallPrompt;
@@ -52,6 +60,7 @@ let scannerFrame = 0;
 let scannerControls = null;
 let zxingLoadPromise = null;
 let reminderInterval = null;
+let activeWorkoutStartedAt = 0;
 
 function normalizeExercise(exercise, legacy = false) {
   const sourceSets = Array.isArray(exercise.sets)
@@ -64,6 +73,8 @@ function normalizeExercise(exercise, legacy = false) {
   return {
     id: exercise.id || makeId(),
     name: String(exercise.name || ''),
+    exerciseId: typeof exercise.exerciseId === 'string' ? exercise.exerciseId : null,
+    muscleGroups: Array.isArray(exercise.muscleGroups) ? [...new Set(exercise.muscleGroups.filter(group => typeof group === 'string'))] : [],
     note: String(exercise.note || ''),
     restSeconds: Number(exercise.restSeconds) > 0
       ? Math.min(3600, Number(exercise.restSeconds))
@@ -72,10 +83,22 @@ function normalizeExercise(exercise, legacy = false) {
       id: set.id || makeId(),
       weight: Math.max(0, Number(set.weight) || 0),
       reps: Math.max(0, Number(set.reps) || 0),
+      rpe: Number.isInteger(Number(set.rpe)) && Number(set.rpe) >= 1 && Number(set.rpe) <= 10
+        ? Number(set.rpe)
+        : null,
       completed: legacy || Boolean(set.completed),
       completedAt: set.completedAt || null
     }))
   };
+}
+
+function normalizeWellbeing(value) {
+  const source = value && typeof value === 'object' ? value : {};
+  const keys = ['energy', 'sleep', 'fatigue', 'mood', 'discomfort', 'overallBefore', 'overallAfter'];
+  return Object.fromEntries(keys.map(key => {
+    const number = Number(source[key]);
+    return [key, Number.isInteger(number) && number >= 1 && number <= 5 ? number : null];
+  }));
 }
 
 function normalizeData(source, legacy = false) {
@@ -108,6 +131,11 @@ function normalizeData(source, legacy = false) {
     name: String(workout.name || 'Тренировка'),
     date: /^\d{4}-\d{2}-\d{2}$/.test(workout.date || '') ? workout.date : today(),
     createdAt: Number(workout.createdAt) || Date.now(),
+    startedAt: Number(workout.startedAt) || null,
+    finishedAt: Number(workout.finishedAt) || null,
+    durationSeconds: Math.max(0, Number(workout.durationSeconds) || 0),
+    notes: String(workout.notes || '').slice(0, 1000),
+    wellbeing: normalizeWellbeing(workout.wellbeing),
     exercises: (Array.isArray(workout.exercises) ? workout.exercises : []).map(exercise => {
       const item = exercise || {};
       return normalizeExercise(item, legacy || !Array.isArray(item.sets));
@@ -129,6 +157,7 @@ function normalizeData(source, legacy = false) {
   clean.templates = (Array.isArray(source.templates) ? source.templates : []).map(template => ({
     id: template.id || makeId(),
     name: String(template.name || 'Шаблон'),
+    category: String(template.category || 'Пользовательские').slice(0, 40),
     exercises: (Array.isArray(template.exercises) ? template.exercises : []).map(exercise => normalizeExercise(exercise || {}))
   }));
   clean.favorites = (Array.isArray(source.favorites) ? source.favorites : []).map(food => ({
@@ -142,32 +171,117 @@ function normalizeData(source, legacy = false) {
     ingredients: String(food.ingredients || ''),
     image: safeImageUrl(food.image || '')
   }));
+  clean.exerciseFavorites = Array.isArray(source.exerciseFavorites)
+    ? [...new Set(source.exerciseFavorites.filter(id => typeof id === 'string'))]
+    : [];
+  clean.customExercises = window.FitTrackExerciseLibrary.normalizeCustomList(source.customExercises);
+  clean.restDays = Array.isArray(source.restDays)
+    ? [...new Set(source.restDays.filter(date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)))]
+    : [];
   return clean;
+}
+
+function validStoredData(parsed) {
+  return window.FitTrackBackup.isValidPayload(parsed);
+}
+
+function getCurrentDataSnapshot() {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (stored) {
+    try {
+      if (validStoredData(JSON.parse(stored))) return stored;
+    } catch {}
+  }
+  return dataStorageSource || JSON.stringify(data);
 }
 
 function loadData() {
   try {
     const current = localStorage.getItem(STORAGE_KEY);
-    if (current) return normalizeData(JSON.parse(current));
-    const previous = localStorage.getItem(PREVIOUS_STORAGE_KEY);
-    const legacy = previous ? null : localStorage.getItem(LEGACY_STORAGE_KEY);
-    const stored = previous || legacy;
-    if (stored) {
-      const migrated = normalizeData(JSON.parse(stored), Boolean(legacy));
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+    if (current) {
+      const parsed = JSON.parse(current);
+      if (!validStoredData(parsed)) throw new Error('Текущая копия данных имеет неверный формат.');
+      dataStorageSource = current;
+      return normalizeData(parsed);
+    }
+    const sources = [
+      { key: PREVIOUS_STORAGE_KEY, legacy: false },
+      { key: OLDER_STORAGE_KEY, legacy: false },
+      { key: LEGACY_STORAGE_KEY, legacy: true }
+    ];
+    for (const source of sources) {
+      const stored = localStorage.getItem(source.key);
+      if (!stored) continue;
+      const parsed = JSON.parse(stored);
+      if (!validStoredData(parsed)) throw new Error(`Сохранённые данные ${source.key} имеют неверный формат.`);
+      window.FitTrackBackup.create(stored, 'Перед обновлением FitTrack 4.0', true);
+      const migrated = normalizeData(parsed, source.legacy);
+      migrated.version = 4;
+      const serialized = JSON.stringify(migrated);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      dataStorageSource = serialized;
+      try {
+        localStorage.setItem(LAST_SAVED_KEY, new Date().toISOString());
+      } catch (metadataError) {
+        console.error('Не удалось обновить дату миграции FitTrack:', metadataError);
+      }
+      try {
+        localStorage.removeItem(source.key);
+      } catch (cleanupError) {
+        console.error('Не удалось удалить старую копию после миграции FitTrack:', cleanupError);
+      }
       return migrated;
     }
     return DEFAULT_DATA();
   } catch (error) {
     console.error('Не удалось загрузить сохранённые данные FitTrack:', error);
+    try {
+      const backup = window.FitTrackBackup.read().find(entry => {
+        try {
+          return validStoredData(JSON.parse(entry.data));
+        } catch {
+          return false;
+        }
+      });
+      if (backup) {
+        dataLoadWarning = 'Основные данные повреждены. Загружена последняя исправная локальная копия.';
+        dataStorageSource = backup.data;
+        return normalizeData(JSON.parse(backup.data));
+      }
+    } catch (backupError) {
+      console.error('Не удалось прочитать историю локальных копий:', backupError);
+    }
+    dataWritesBlocked = true;
+    dataLoadWarning = 'Данные не удалось прочитать. Новые записи временно защищены от перезаписи; импортируй исправную копию или подтверди удаление.';
     return DEFAULT_DATA();
   }
 }
 
-function saveData() {
+function saveData(allowRecovery = false) {
+  if (dataWritesBlocked && !allowRecovery) {
+    showToast('Сохранение заблокировано, чтобы не перезаписать повреждённые данные. Импортируй копию или подтверди удаление.');
+    return false;
+  }
   try {
-    data.version = 3;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    const current = getCurrentDataSnapshot();
+    if (current) {
+      try {
+        window.FitTrackBackup.create(current, 'Автоматическая локальная копия');
+      } catch (error) {
+        console.error('Не удалось создать автоматическую копию FitTrack:', error);
+        showToast('Автокопию создать не удалось. Освободи место в браузере или экспортируй JSON.');
+      }
+    }
+    data.version = 4;
+    const serialized = JSON.stringify(data);
+    localStorage.setItem(STORAGE_KEY, serialized);
+    dataStorageSource = serialized;
+    dataWritesBlocked = false;
+    try {
+      localStorage.setItem(LAST_SAVED_KEY, new Date().toISOString());
+    } catch (error) {
+      console.error('Не удалось обновить дату сохранения FitTrack:', error);
+    }
     return true;
   } catch (error) {
     console.error('Не удалось сохранить данные FitTrack:', error);
@@ -232,7 +346,8 @@ function showToast(message) {
 
 function showPage(name) {
   $$('.page').forEach(page => page.classList.toggle('active', page.id === `page-${name}`));
-  $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === name));
+  const navPage = name === 'library' ? 'training' : name === 'assistant' ? 'progress' : name;
+  $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === navPage));
   $('#app-main').focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: motionEnabled() ? 'smooth' : 'instant' });
 }
@@ -280,8 +395,8 @@ function renderWorkoutCard(workout) {
   const names = workout.exercises.map(exercise => escapeHtml(exercise.name)).join(', ') || 'Без упражнений';
   return `<article class="entry-card workout-entry">
     <span class="entry-icon">↗</span>
-    <div class="entry-content"><strong>${escapeHtml(workout.name)}</strong><span>${formatDate(workout.date)} · ${workout.exercises.length} упр. · ${completed}/${sets} подходов</span><span class="workout-exercise-names">${names}</span></div>
-    <div class="entry-actions"><button type="button" class="small-action" data-workout-action="edit" data-id="${escapeHtml(workout.id)}">Изменить</button><button type="button" class="small-action" data-workout-action="template" data-id="${escapeHtml(workout.id)}">Шаблон</button><button type="button" class="small-action danger-text" data-workout-action="delete" data-id="${escapeHtml(workout.id)}">Удалить</button></div>
+    <div class="entry-content"><strong>${escapeHtml(workout.name)}</strong><span>${formatDate(workout.date)} · ${workout.exercises.length} упр. · ${completed}/${sets} подходов${workout.durationSeconds ? ` · ${formatDuration(workout.durationSeconds)}` : ''}</span><span class="workout-exercise-names">${names}</span></div>
+    <div class="entry-actions"><button type="button" class="small-action" data-workout-action="summary" data-id="${escapeHtml(workout.id)}">Итоги</button><button type="button" class="small-action" data-workout-action="edit" data-id="${escapeHtml(workout.id)}">Изменить</button><button type="button" class="small-action" data-workout-action="template" data-id="${escapeHtml(workout.id)}">Шаблон</button><button type="button" class="small-action danger-text" data-workout-action="delete" data-id="${escapeHtml(workout.id)}">Удалить</button></div>
   </article>`;
 }
 
@@ -301,7 +416,10 @@ function renderWorkouts() {
     ? sum + workout.exercises.reduce((exerciseSum, exercise) => exerciseSum + exercise.sets.filter(set => set.completed).length, 0)
     : sum, 0);
   $('#week-workouts').textContent = weekWorkouts;
-  $('#weekly-goal-summary').innerHTML = `<span>Цель на неделю</span><strong>${weekWorkouts} / ${data.settings.weeklyGoal} тренировок</strong><div class="macro-track"><i style="width:${data.settings.weeklyGoal ? Math.min(weekWorkouts / data.settings.weeklyGoal * 100, 100) : 0}%"></i></div><small>${weekSets} / ${data.settings.weeklySetGoal} подходов</small>`;
+  const hasOptionalGoal = data.settings.weeklyGoal || data.settings.weeklySetGoal;
+  $('#weekly-goal-summary').innerHTML = hasOptionalGoal
+    ? `<span>Твой необязательный ориентир</span><strong>${weekWorkouts} / ${data.settings.weeklyGoal} тренировок · ${weekSets} / ${data.settings.weeklySetGoal} подходов</strong><div class="macro-track"><i style="width:${data.settings.weeklyGoal ? Math.min(weekWorkouts / data.settings.weeklyGoal * 100, 100) : 0}%"></i></div><small>Отдых и гибкий график — это нормально.</small>`
+    : `<span>Без обязательного расписания</span><strong>${weekWorkouts} тренировок за 7 дней</strong><small>Отдых — часть восстановления; выбирай свой ритм.</small>`;
   const volume = data.workouts.reduce((sum, workout) => sum + workout.exercises.reduce((exerciseSum, exercise) =>
     exerciseSum + exercise.sets.filter(set => set.completed).reduce((setSum, set) => setSum + set.weight * set.reps, 0), 0), 0);
   $('#progress-volume').innerHTML = `${formatNumber(fromKg(volume))} <small>${data.settings.unit === 'lb' ? 'фунт.' : 'кг'} × повторы</small>`;
@@ -348,13 +466,18 @@ function reindexSets(list) {
   });
 }
 
-function addSetRow(list, set = {}, animate = false) {
+function addSetRow(list, set = {}, animate = false, previousSet = null) {
   const fragment = $('#set-template').content.cloneNode(true);
   const row = fragment.querySelector('.set-row');
   row.dataset.setId = set.id || makeId();
   row.querySelector('.set-weight').value = set.weight === undefined ? '' : formatNumber(fromKg(set.weight)).replace(/\s/g, '').replace(',', '.');
   row.querySelector('.set-reps').value = set.reps || '';
+  row.querySelector('.set-rpe').value = set.rpe || '';
   row.querySelector('.set-complete').checked = Boolean(set.completed);
+  const previous = fragment.querySelector('.previous-set-info');
+  previous.textContent = previousSet
+    ? `Предыдущий: ${weightLabel(previousSet.weight)} × ${previousSet.reps || 0}${previousSet.rpe ? ` · RPE ${previousSet.rpe}` : ''}`
+    : '';
   if (animate) fragment.querySelector('.set-swipe').classList.add('set-added');
   list.appendChild(fragment);
   reindexSets(list);
@@ -364,12 +487,18 @@ function addExercise(exercise = null) {
   const fragment = $('#exercise-template').content.cloneNode(true);
   const card = fragment.querySelector('.exercise-card');
   card.dataset.exerciseId = exercise?.id || makeId();
+  card.dataset.catalogId = exercise?.exerciseId || '';
+  card.dataset.muscleGroups = Array.isArray(exercise?.muscleGroups) ? exercise.muscleGroups.join(',') : '';
   card.querySelector('.exercise-name').value = exercise?.name || '';
   card.querySelector('.exercise-note').value = exercise?.note || '';
   card.querySelector('.exercise-rest').value = exercise?.restSeconds || '';
   const setList = card.querySelector('.set-list');
+  const previous = exercise?.name ? findExerciseHistory(exercise.name, $('#workout-form').dataset.editingId)[0]?.exercise : null;
   const sets = exercise?.sets?.length ? exercise.sets : [{}];
-  sets.forEach(set => addSetRow(setList, set));
+  sets.forEach((set, index) => addSetRow(setList, set, false, previous?.sets[index]));
+  card.dataset.previousWorkoutId = previous?.id || '';
+  card.querySelector('.copy-previous-sets').classList.toggle('hidden', !previous);
+  card.querySelector('.exercise-name').addEventListener('input', () => updatePreviousSetPreviews(card));
   if (!exercise) card.classList.add('exercise-added');
   $('#exercise-list').appendChild(fragment);
   updateExerciseCount();
@@ -382,27 +511,43 @@ function updateExerciseCount() {
 }
 
 function readFormExercises() {
-  return $$('.exercise-card').map(card => ({
-    id: card.dataset.exerciseId || makeId(),
-    name: card.querySelector('.exercise-name').value.trim(),
-    note: card.querySelector('.exercise-note').value.trim(),
-    restSeconds: Number(card.querySelector('.exercise-rest').value) || null,
-    sets: [...card.querySelectorAll('.set-swipe:not(.set-removing) .set-row')].map(row => ({
-      id: row.dataset.setId || makeId(),
-      weight: Math.max(0, toKg(Number(row.querySelector('.set-weight').value) || 0)),
-      reps: Math.max(0, Number(row.querySelector('.set-reps').value) || 0),
-      completed: row.querySelector('.set-complete').checked,
-      completedAt: row.querySelector('.set-complete').checked ? new Date().toISOString() : null
-    }))
-  }));
+  return $$('.exercise-card').map(card => {
+    const name = card.querySelector('.exercise-name').value.trim();
+    const match = window.FitTrackExerciseLibrary.findByName(name, data.customExercises);
+    return {
+      id: card.dataset.exerciseId || makeId(),
+      exerciseId: card.dataset.catalogId || match?.id || null,
+      name,
+      muscleGroups: card.dataset.muscleGroups
+        ? card.dataset.muscleGroups.split(',')
+        : match ? [...match.primaryMuscles, ...match.secondaryMuscles] : [],
+      note: card.querySelector('.exercise-note').value.trim(),
+      restSeconds: Number(card.querySelector('.exercise-rest').value) || null,
+      sets: [...card.querySelectorAll('.set-swipe:not(.set-removing) .set-row')].map(row => ({
+        id: row.dataset.setId || makeId(),
+        weight: Math.max(0, toKg(Number(row.querySelector('.set-weight').value) || 0)),
+        reps: Math.max(0, Number(row.querySelector('.set-reps').value) || 0),
+        rpe: row.querySelector('.set-rpe').value ? Number(row.querySelector('.set-rpe').value) : null,
+        completed: row.querySelector('.set-complete').checked,
+        completedAt: row.querySelector('.set-complete').checked ? new Date().toISOString() : null
+      }))
+    };
+  });
 }
 
 function resetWorkoutForm() {
   $('#workout-form').reset();
   $('#exercise-list').innerHTML = '';
   $('#workout-form').dataset.editingId = '';
+  $('#workout-form').dataset.editingTemplateId = '';
+  activeWorkoutStartedAt = 0;
+  $('#workout-started-status').textContent = 'Время не запущено';
+  $('#begin-workout').disabled = false;
   $('#workout-form-title').textContent = 'Новая тренировка';
   $('#save-workout').innerHTML = 'Сохранить тренировку <span>↗</span>';
+  $('#save-workout').disabled = false;
+  $('#save-template').textContent = 'Сохранить шаблон';
+  $('#cancel-workout-edit').classList.add('hidden');
   $('#cancel-workout-edit').classList.add('hidden');
   updateExerciseCount();
 }
@@ -410,22 +555,211 @@ function resetWorkoutForm() {
 function editWorkout(workout) {
   $('#workout-form').reset();
   $('#workout-form').dataset.editingId = workout.id;
+  $('#workout-form').dataset.editingTemplateId = '';
   $('#workout-name').value = workout.name;
+  activeWorkoutStartedAt = workout.startedAt || 0;
+  $('#workout-started-status').textContent = workout.startedAt
+    ? `Начало: ${new Date(activeWorkoutStartedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+    : 'Время прошлой тренировки не записано';
+  $('#begin-workout').disabled = true;
+  $('#save-workout').disabled = false;
+  $('#save-template').textContent = 'Сохранить шаблон';
+  fillWellbeing(workout.wellbeing);
+  $('#workout-notes').value = workout.notes || '';
   $('#exercise-list').innerHTML = '';
   workout.exercises.forEach(exercise => addExercise(exercise));
   $('#workout-form-title').textContent = 'Изменить тренировку';
   $('#save-workout').textContent = 'Сохранить изменения';
   $('#cancel-workout-edit').classList.remove('hidden');
   showPage('training');
-  $('#workout-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('#workout-form').scrollIntoView({ behavior: motionEnabled() ? 'smooth' : 'auto', block: 'start' });
 }
 
-function findExerciseHistory(name) {
+function findExerciseHistory(name, excludeWorkoutId = '') {
   const normalized = name.trim().toLocaleLowerCase('ru-RU');
   return data.workouts.flatMap(workout => workout.exercises
     .filter(exercise => exercise.name.trim().toLocaleLowerCase('ru-RU') === normalized)
-    .map(exercise => ({ workout, exercise })))
+    .map(exercise => ({ workout, exercise, id: workout.id })))
+    .filter(record => record.workout.id !== excludeWorkoutId)
     .sort((a, b) => b.workout.createdAt - a.workout.createdAt);
+}
+
+function updatePreviousSetPreviews(card) {
+  const name = card.querySelector('.exercise-name').value.trim();
+  const previous = name
+    ? findExerciseHistory(name, $('#workout-form').dataset.editingId)[0]?.exercise
+    : null;
+  card.dataset.previousWorkoutId = previous?.id || '';
+  card.querySelector('.copy-previous-sets').classList.toggle('hidden', !previous);
+  card.querySelectorAll('.set-swipe').forEach((shell, index) => {
+    const set = previous?.sets[index];
+    shell.querySelector('.previous-set-info').textContent = set
+      ? `Предыдущий: ${weightLabel(set.weight)} × ${set.reps || 0}${set.rpe ? ` · RPE ${set.rpe}` : ''}`
+      : '';
+  });
+}
+
+function copyPreviousSets(card) {
+  const name = card.querySelector('.exercise-name').value.trim();
+  const previous = findExerciseHistory(name, $('#workout-form').dataset.editingId)[0]?.exercise;
+  if (!previous) {
+    showToast('Для этого упражнения пока нет предыдущих подходов.');
+    return;
+  }
+  const hasValues = [...card.querySelectorAll('.set-weight,.set-reps,.set-rpe')].some(input => input.value);
+  if (hasValues && !window.confirm('Заменить текущие подходы результатами прошлой тренировки?')) return;
+  const list = card.querySelector('.set-list');
+  list.innerHTML = '';
+  previous.sets.forEach((set, index) => addSetRow(list, {
+    weight: set.weight,
+    reps: set.reps,
+    rpe: set.rpe,
+    completed: false
+  }, false, set));
+  updatePreviousSetPreviews(card);
+}
+
+function startWorkout() {
+  if (activeWorkoutStartedAt) return;
+  activeWorkoutStartedAt = Date.now();
+  $('#workout-started-status').textContent = `Начато в ${new Date(activeWorkoutStartedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+  $('#begin-workout').disabled = true;
+}
+
+function readFormWellbeing() {
+  const form = $('#workout-form');
+  return normalizeWellbeing(Object.fromEntries(
+    ['energy', 'sleep', 'fatigue', 'mood', 'discomfort', 'overallBefore', 'overallAfter']
+      .map(key => [key, form.elements[key].value])
+  ));
+}
+
+function fillWellbeing(wellbeing = {}) {
+  const form = $('#workout-form');
+  ['energy', 'sleep', 'fatigue', 'mood', 'discomfort', 'overallBefore', 'overallAfter'].forEach(key => {
+    if (form.elements[key]) form.elements[key].value = wellbeing[key] || '';
+  });
+}
+
+function formatDuration(seconds) {
+  const totalSeconds = Math.max(0, Math.round(seconds));
+  if (totalSeconds < 60) return `${totalSeconds} сек`;
+  const minutes = Math.round(totalSeconds / 60);
+  if (minutes < 60) return `${minutes} мин`;
+  return `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`;
+}
+
+function wellbeingLabel(wellbeing, key, label) {
+  const value = wellbeing?.[key];
+  return value ? `${label}: ${value}/5` : '';
+}
+
+function showWorkoutResults(workout) {
+  const dialog = $('#workout-results-dialog');
+  dialog.dataset.workoutId = workout.id;
+  const completedSets = workout.exercises.flatMap(exercise => exercise.sets.filter(set => set.completed));
+  const rpeValues = completedSets.map(set => set.rpe).filter(Boolean);
+  const averageRpe = rpeValues.length
+    ? formatNumber(rpeValues.reduce((sum, value) => sum + value, 0) / rpeValues.length)
+    : 'Не указано';
+  const muscleGroups = [...new Set(workout.exercises.flatMap(exercise => {
+    if (exercise.muscleGroups?.length) return exercise.muscleGroups;
+    const item = window.FitTrackExerciseLibrary?.findByName(exercise.name, data.customExercises);
+    return item?.primaryMuscles || [];
+  }))];
+  const wellbeing = workout.wellbeing || {};
+  const wellbeingSummary = [
+    wellbeingLabel(wellbeing, 'energy', 'Энергия'),
+    wellbeingLabel(wellbeing, 'sleep', 'Сон'),
+    wellbeingLabel(wellbeing, 'fatigue', 'Усталость'),
+    wellbeingLabel(wellbeing, 'mood', 'Настроение'),
+    wellbeingLabel(wellbeing, 'discomfort', 'Дискомфорт'),
+    wellbeingLabel(wellbeing, 'overallBefore', 'До'),
+    wellbeingLabel(wellbeing, 'overallAfter', 'После')
+  ].filter(Boolean);
+  const exerciseSummary = workout.exercises.map(exercise => {
+    const completed = exercise.sets.filter(set => set.completed);
+    const sets = completed.length
+      ? completed.map(set => `${weightLabel(set.weight)} × ${set.reps}${set.rpe ? ` · RPE ${set.rpe}` : ''}`).join(' · ')
+      : 'Нет отмеченных подходов';
+    return `<div class="results-exercise"><strong>${escapeHtml(exercise.name)}</strong><span>${sets}</span></div>`;
+  }).join('');
+  $('#workout-results-content').innerHTML = `<h3 class="results-title">${escapeHtml(workout.name)}</h3>
+    <p class="muted">${formatDate(workout.date, true)}</p>
+    <div class="results-summary-grid">
+      <div class="results-summary-item"><span>Продолжительность</span><strong>${workout.durationSeconds ? formatDuration(workout.durationSeconds) : 'Не записана'}</strong></div>
+      <div class="results-summary-item"><span>Упражнения</span><strong>${workout.exercises.length}</strong></div>
+      <div class="results-summary-item"><span>Выполненные подходы</span><strong>${completedSets.length}</strong></div>
+      <div class="results-summary-item"><span>Средний RPE</span><strong>${averageRpe}</strong></div>
+    </div>${exerciseSummary}
+    <p class="results-note"><strong>Мышцы:</strong> ${muscleGroups.length ? muscleGroups.map(id => escapeHtml(window.FitTrackExerciseLibrary.muscles[id] || id)).join(', ') : 'Не определены'}</p>
+    ${wellbeingSummary.length ? `<p class="results-note"><strong>Самочувствие:</strong> ${wellbeingSummary.map(escapeHtml).join(' · ')}</p>` : ''}
+    ${workout.notes ? `<p class="results-note"><strong>Заметки:</strong> ${escapeHtml(workout.notes)}</p>` : ''}`;
+  dialog.showModal();
+}
+
+function exportWorkoutSummaryImage(workout) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = Math.min(1800, 420 + workout.exercises.length * 100);
+  const context = canvas.getContext('2d');
+  if (!context) {
+    showToast('Не удалось создать изображение на этом устройстве.');
+    return;
+  }
+  context.fillStyle = '#090b09';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = '#c4ff35';
+  context.font = 'bold 30px sans-serif';
+  context.fillText('FITTRACK 4.0', 64, 74);
+  context.fillStyle = '#f2f4ef';
+  context.font = 'bold 46px sans-serif';
+  context.fillText(workout.name.slice(0, 34), 64, 145);
+  context.font = '24px sans-serif';
+  context.fillStyle = '#858b83';
+  context.fillText(`${formatDate(workout.date, true)} · ${formatDuration(workout.durationSeconds || 0)}`, 64, 195);
+  let y = 270;
+  workout.exercises.forEach(exercise => {
+    context.fillStyle = '#c4ff35';
+    context.font = 'bold 26px sans-serif';
+    context.fillText(exercise.name.slice(0, 45), 64, y);
+    context.fillStyle = '#f2f4ef';
+    context.font = '20px sans-serif';
+    const sets = exercise.sets.filter(set => set.completed).map(set =>
+      `${weightLabel(set.weight)} × ${set.reps}${set.rpe ? ` · RPE ${set.rpe}` : ''}`
+    );
+    context.fillText((sets.join('  |  ') || 'Нет выполненных подходов').slice(0, 75), 64, y + 38);
+    y += 100;
+  });
+  canvas.toBlob(blob => {
+    if (!blob) {
+      showToast('Не удалось подготовить изображение сводки.');
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `fittrack-summary-${workout.date}.png`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, 'image/png');
+}
+
+function handleWorkoutResultAction(event) {
+  const button = event.target.closest('[data-result-action]');
+  if (!button) return;
+  const dialog = $('#workout-results-dialog');
+  const workout = data.workouts.find(item => item.id === dialog.dataset.workoutId);
+  if (button.dataset.resultAction === 'close') {
+    dialog.close();
+  } else if (workout && button.dataset.resultAction === 'edit') {
+    dialog.close();
+    editWorkout(workout);
+  } else if (workout && button.dataset.resultAction === 'template') {
+    saveTemplate(workout.exercises, workout.name);
+  } else if (workout && button.dataset.resultAction === 'image') {
+    exportWorkoutSummaryImage(workout);
+  }
 }
 
 function renderExerciseHistory(name) {
@@ -435,9 +769,11 @@ function renderExerciseHistory(name) {
     const completed = exercise.sets.filter(set => set.completed);
     const best = completed.reduce((top, set) => !top || set.weight > top.weight ? set : top, null);
     const description = best
-      ? `${completed.length} подходов · лучший ${weightLabel(best.weight)} × ${best.reps}`
+      ? `${completed.length} подходов · лучший ${weightLabel(best.weight)} × ${best.reps}${best.rpe ? ` · RPE ${best.rpe}` : ''}`
       : `${exercise.sets.length} подходов · ещё не отмечены выполненными`;
-    return `<div class="timeline-entry"><strong>${formatDate(workout.date, true)} · ${escapeHtml(workout.name)}</strong><span>${description}</span>${exercise.note ? `<small>${escapeHtml(exercise.note)}</small>` : ''}</div>`;
+    const rpe = completed.filter(set => set.rpe).map(set => set.rpe);
+    const averageRpe = rpe.length ? ` · средний RPE ${formatNumber(rpe.reduce((sum, value) => sum + value, 0) / rpe.length)}` : '';
+    return `<div class="timeline-entry"><strong>${formatDate(workout.date, true)} · ${escapeHtml(workout.name)}</strong><span>${description}${averageRpe}</span>${exercise.note ? `<small>${escapeHtml(exercise.note)}</small>` : ''}</div>`;
   }).join('');
 }
 
@@ -445,7 +781,7 @@ function refreshTemplateSelect() {
   const select = $('#template-select');
   const selected = select.value;
   select.innerHTML = '<option value="">Выбери шаблон</option>' + data.templates.map(template =>
-    `<option value="${escapeHtml(template.id)}">${escapeHtml(template.name)}</option>`
+    `<option value="${escapeHtml(template.id)}">${escapeHtml(template.category)} · ${escapeHtml(template.name)}</option>`
   ).join('');
   if (data.templates.some(template => template.id === selected)) select.value = selected;
 }
@@ -461,18 +797,63 @@ function saveTemplate(exercises = readFormExercises(), suggestedName = '') {
     showToast('Название шаблона не может быть пустым.');
     return;
   }
-  data.templates.push({
-    id: makeId(),
+  const form = $('#workout-form');
+  const editing = data.templates.find(template => template.id === form.dataset.editingTemplateId);
+  const category = window.prompt('Категория (Push, Pull, Legs, Upper Body, Lower Body, Full Body или своя):', editing?.category || 'Пользовательские');
+  if (category === null) return;
+  const cleanCategory = category.trim().slice(0, 40) || 'Пользовательские';
+  const template = {
+    id: editing?.id || makeId(),
     name: name.trim(),
+    category: cleanCategory,
     exercises: exercises.map(exercise => ({
       ...exercise,
       id: makeId(),
       sets: exercise.sets.map(set => ({ ...set, id: makeId(), completed: false, completedAt: null }))
     }))
-  });
+  };
+  if (editing) data.templates[data.templates.indexOf(editing)] = template;
+  else data.templates.push(template);
   if (!saveData()) return;
+  form.dataset.editingTemplateId = '';
+  if (editing) {
+    $('#workout-form-title').textContent = 'Новая тренировка';
+    $('#save-workout').disabled = false;
+    $('#begin-workout').disabled = false;
+    $('#workout-started-status').textContent = 'Время не запущено';
+  }
+  $('#save-template').textContent = 'Сохранить шаблон';
   refreshTemplateSelect();
-  showToast('Шаблон сохранён.');
+  renderTemplates();
+  showToast(editing ? 'Шаблон обновлён.' : 'Шаблон сохранён.');
+}
+
+function loadTemplateIntoForm(template, editing = false) {
+  const hasInput = $('#workout-name').value.trim() || $$('.exercise-card').length;
+  if (hasInput && !window.confirm('Заменить текущую форму шаблоном?')) return false;
+  const form = $('#workout-form');
+  form.reset();
+  form.dataset.editingId = '';
+  $('#exercise-list').innerHTML = '';
+  $('#workout-name').value = template.name;
+  form.dataset.editingTemplateId = editing ? template.id : '';
+  activeWorkoutStartedAt = 0;
+  $('#workout-started-status').textContent = editing ? 'Редактируется шаблон' : 'Время не запущено';
+  $('#begin-workout').disabled = editing;
+  $('#save-workout').disabled = editing;
+  $('#save-template').textContent = editing ? 'Сохранить изменения шаблона' : 'Сохранить шаблон';
+  $('#workout-form-title').textContent = editing ? 'Изменить шаблон' : 'Новая тренировка';
+  $('#cancel-workout-edit').textContent = editing ? 'Отменить изменение шаблона' : 'Очистить форму';
+  $('#cancel-workout-edit').classList.remove('hidden');
+  template.exercises.forEach(exercise => addExercise({
+    ...exercise,
+    id: makeId(),
+    sets: exercise.sets.map(set => ({ ...set, id: makeId(), completed: false, completedAt: null }))
+  }));
+  updateExerciseCount();
+  if (!editing) startWorkout();
+  showPage('training');
+  return true;
 }
 
 function applyTemplate() {
@@ -481,20 +862,72 @@ function applyTemplate() {
     showToast('Сначала выбери шаблон.');
     return;
   }
-  const hasInput = $('#workout-name').value.trim() || $$('.exercise-card').length;
-  if (hasInput && !window.confirm('Заменить текущую форму шаблоном?')) return;
-  $('#exercise-list').innerHTML = '';
-  $('#workout-name').value = template.name;
-  template.exercises.forEach(exercise => addExercise({
-    ...exercise,
-    id: makeId(),
-    sets: exercise.sets.map(set => ({ ...set, id: makeId(), completed: false, completedAt: null }))
-  }));
-  updateExerciseCount();
+  loadTemplateIntoForm(template);
 }
 
 function renderTemplates() {
   refreshTemplateSelect();
+  const filter = $('#template-category-filter');
+  const selectedCategory = filter.value;
+  const categories = [...new Set([
+    'Push', 'Pull', 'Legs', 'Upper Body', 'Lower Body', 'Full Body', 'Пользовательские',
+    ...data.templates.map(template => template.category || 'Пользовательские')
+  ])];
+  filter.innerHTML = '<option value="">Все категории</option>' + categories.map(category =>
+    `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`
+  ).join('');
+  if (categories.includes(selectedCategory)) filter.value = selectedCategory;
+  const templates = data.templates.filter(template => !filter.value || template.category === filter.value);
+  $('#template-list').innerHTML = templates.length
+    ? templates.map((template, index) => `<article class="entry-card template-card">
+        <div class="entry-content"><span class="template-category">${escapeHtml(template.category || 'Пользовательские')}</span><strong>${escapeHtml(template.name)}</strong><span>${template.exercises.length} упр. · ${template.exercises.reduce((sum, exercise) => sum + exercise.sets.length, 0)} подходов</span></div>
+        <div class="entry-actions"><button class="small-action" type="button" data-template-action="start" data-id="${escapeHtml(template.id)}">Начать</button><button class="small-action" type="button" data-template-action="edit" data-id="${escapeHtml(template.id)}">Изменить</button><button class="small-action" type="button" data-template-action="copy" data-id="${escapeHtml(template.id)}">Копировать</button><button class="small-action danger-text" type="button" data-template-action="delete" data-id="${escapeHtml(template.id)}">Удалить</button><span class="template-order"><button class="small-action" type="button" data-template-action="up" data-id="${escapeHtml(template.id)}" aria-label="Переместить шаблон выше" ${index === 0 ? 'disabled' : ''}>↑</button><button class="small-action" type="button" data-template-action="down" data-id="${escapeHtml(template.id)}" aria-label="Переместить шаблон ниже" ${index === templates.length - 1 ? 'disabled' : ''}>↓</button></span></div>
+      </article>`).join('')
+    : emptyMessage('Сохрани тренировку как шаблон для быстрого запуска.');
+}
+
+function handleTemplateAction(event) {
+  const button = event.target.closest('[data-template-action]');
+  if (!button) return;
+  const index = data.templates.findIndex(template => template.id === button.dataset.id);
+  if (index < 0) return;
+  const template = data.templates[index];
+  switch (button.dataset.templateAction) {
+    case 'start':
+      loadTemplateIntoForm(template);
+      break;
+    case 'edit':
+      loadTemplateIntoForm(template, true);
+      break;
+    case 'copy': {
+      const name = window.prompt('Название копии шаблона:', `${template.name} — копия`);
+      if (name === null || !name.trim()) return;
+      const copy = { ...template, id: makeId(), name: name.trim(), exercises: template.exercises.map(exercise => ({
+        ...exercise,
+        id: makeId(),
+        sets: exercise.sets.map(set => ({ ...set, id: makeId(), completed: false, completedAt: null }))
+      })) };
+      data.templates.splice(index + 1, 0, copy);
+      if (saveData()) { renderTemplates(); showToast('Копия шаблона создана.'); }
+      break;
+    }
+    case 'delete':
+      if (!window.confirm(`Удалить шаблон «${template.name}»?`)) return;
+      data.templates.splice(index, 1);
+      if (saveData()) { renderTemplates(); showToast('Шаблон удалён.'); }
+      break;
+    case 'up':
+    case 'down': {
+      const visible = data.templates.filter(item => !$('#template-category-filter').value || item.category === $('#template-category-filter').value);
+      const visibleIndex = visible.findIndex(item => item.id === template.id);
+      const neighbor = visible[visibleIndex + (button.dataset.templateAction === 'up' ? -1 : 1)];
+      if (!neighbor) return;
+      const neighborIndex = data.templates.findIndex(item => item.id === neighbor.id);
+      [data.templates[index], data.templates[neighborIndex]] = [data.templates[neighborIndex], data.templates[index]];
+      if (saveData()) renderTemplates();
+      break;
+    }
+  }
 }
 
 function formatTimer(seconds) {
@@ -1066,6 +1499,33 @@ function exerciseNames() {
   return [...names.values()].sort((a, b) => a.localeCompare(b, 'ru'));
 }
 
+function periodStartDate() {
+  const period = $('#analytics-period')?.value || 'all';
+  const start = new Date();
+  if (period === 'week') start.setDate(start.getDate() - 6);
+  else if (period === 'month') start.setMonth(start.getMonth() - 1);
+  else if (period === 'quarter') start.setMonth(start.getMonth() - 3);
+  else if (period === 'half-year') start.setMonth(start.getMonth() - 6);
+  else if (period === 'year') start.setFullYear(start.getFullYear() - 1);
+  else return null;
+  return localDateKey(start);
+}
+
+function workoutsForPeriod() {
+  const start = periodStartDate();
+  return data.workouts.filter(workout => !start || (workout.date >= start && workout.date <= today()));
+}
+
+function chartPoint(date, value) {
+  return {
+    date,
+    value,
+    dateLabel: formatDate(date, true),
+    shortDate: new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' })
+      .format(new Date(`${date}T12:00:00`)).replace('.', '')
+  };
+}
+
 function renderProgressCharts() {
   const select = $('#progress-exercise');
   const oldValue = select.value;
@@ -1078,9 +1538,14 @@ function renderProgressCharts() {
   if (!selected) {
     $('#weight-chart').innerHTML = emptyMessage('Сохрани упражнение, чтобы увидеть динамику рабочего веса.');
     $('#reps-chart').innerHTML = emptyMessage('Сохрани упражнение, чтобы увидеть динамику повторений.');
+    $('#rpe-chart').innerHTML = emptyMessage('Добавь RPE к выполненным подходам, чтобы увидеть динамику.');
+    $('#comparison-workout-a').innerHTML = '';
+    $('#comparison-workout-b').innerHTML = '';
+    $('#exercise-comparison').innerHTML = '';
     return;
   }
-  const points = data.workouts
+  const selectedWorkouts = workoutsForPeriod();
+  const points = selectedWorkouts
     .flatMap(workout => workout.exercises.filter(exercise => exercise.name.toLocaleLowerCase('ru-RU') === selected.toLocaleLowerCase('ru-RU'))
       .flatMap(exercise => exercise.sets.filter(set => set.completed).map(set => ({
         weight: fromKg(set.weight),
@@ -1093,11 +1558,18 @@ function renderProgressCharts() {
   const limited = points.slice(-12);
   renderChart($('#weight-chart'), limited, 'weight', 'Изменение рабочего веса', data.settings.unit === 'lb' ? 'фунт.' : 'кг');
   renderChart($('#reps-chart'), limited, 'reps', 'Изменение повторений', 'повт.');
+  const rpePoints = selectedWorkouts.flatMap(workout => workout.exercises
+    .filter(exercise => exercise.name.toLocaleLowerCase('ru-RU') === selected.toLocaleLowerCase('ru-RU'))
+    .flatMap(exercise => exercise.sets.filter(set => set.completed && set.rpe)
+      .map(set => ({ ...chartPoint(workout.date, set.rpe), rpe: set.rpe }))))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  renderChart($('#rpe-chart'), rpePoints.slice(-12), 'rpe', 'Субъективная сложность подходов', 'RPE');
+  renderExerciseComparison(selected, selectedWorkouts);
 }
 
 function renderPersonalRecords() {
   const records = new Map();
-  data.workouts.forEach(workout => workout.exercises.forEach(exercise => {
+  workoutsForPeriod().forEach(workout => workout.exercises.forEach(exercise => {
     const key = exercise.name.trim().toLocaleLowerCase('ru-RU');
     if (!key) return;
     if (!records.has(key)) records.set(key, { name: exercise.name, maxWeight: null, maxReps: null });
@@ -1113,6 +1585,95 @@ function renderPersonalRecords() {
   ).join('') : emptyMessage('Отметь выполненные подходы — здесь появятся личные рекорды.');
 }
 
+function exerciseMuscleIds(exercise) {
+  if (exercise.muscleGroups?.length) return exercise.muscleGroups;
+  const library = window.FitTrackExerciseLibrary;
+  const item = (exercise.exerciseId && library.findById(exercise.exerciseId, data.customExercises)) ||
+    library.findByName(exercise.name, data.customExercises);
+  return item ? [...item.primaryMuscles, ...item.secondaryMuscles] : [];
+}
+
+function renderMuscleExposure() {
+  const counts = new Map();
+  workoutsForPeriod().forEach(workout => workout.exercises.forEach(exercise => {
+    const completed = exercise.sets.filter(set => set.completed).length;
+    if (!completed) return;
+    exerciseMuscleIds(exercise).forEach(id => {
+      counts.set(id, (counts.get(id) || 0) + completed);
+    });
+  }));
+  const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  const max = rows.length ? rows[0][1] : 0;
+  $('#muscle-exposure').innerHTML = rows.length
+    ? rows.map(([id, count]) => {
+      const label = window.FitTrackExerciseLibrary.muscles[id] || id;
+      return `<div class="muscle-exposure-row"><span>${escapeHtml(label)}</span><div class="macro-track"><i style="width:${Math.round(count / max * 100)}%"></i></div><strong>${count}</strong></div>`;
+    }).join('')
+    : emptyMessage('В этом периоде пока нет выполненных упражнений с указанными мышечными группами.');
+}
+
+function renderWellbeingStatistics() {
+  const workouts = workoutsForPeriod();
+  const ratings = key => workouts.map(workout => workout.wellbeing?.[key]).filter(Number.isFinite);
+  const average = values => values.length
+    ? `${formatNumber(values.reduce((sum, value) => sum + value, 0) / values.length)} / 5`
+    : 'Не отмечено';
+  const rpe = workouts.flatMap(workout => workout.exercises.flatMap(exercise =>
+    exercise.sets.filter(set => set.completed && set.rpe).map(set => set.rpe)));
+  const avgRpe = rpe.length
+    ? formatNumber(rpe.reduce((sum, value) => sum + value, 0) / rpe.length)
+    : 'Не отмечено';
+  $('#wellbeing-statistics').innerHTML = `<div class="wellbeing-stat-grid">
+      <div><span>Средний RPE</span><strong>${avgRpe}</strong></div>
+      <div><span>Энергия</span><strong>${average(ratings('energy'))}</strong></div>
+      <div><span>Сон</span><strong>${average(ratings('sleep'))}</strong></div>
+      <div><span>Усталость</span><strong>${average(ratings('fatigue'))}</strong></div>
+      <div><span>Настроение</span><strong>${average(ratings('mood'))}</strong></div>
+      <div><span>Дискомфорт</span><strong>${average(ratings('discomfort'))}</strong></div>
+    </div><p class="api-note">Это добровольные личные отметки для наблюдения за собой, не медицинская оценка.</p>`;
+}
+
+function renderDurationChart() {
+  const points = workoutsForPeriod().filter(workout => workout.durationSeconds > 0)
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .map(workout => ({ ...chartPoint(workout.date, workout.durationSeconds / 60), minutes: workout.durationSeconds / 60 }));
+  renderChart($('#duration-chart'), points.slice(-12), 'minutes', 'Продолжительность тренировки', 'мин');
+}
+
+function renderExerciseComparison(name, workouts = workoutsForPeriod()) {
+  const selectA = $('#comparison-workout-a');
+  const selectB = $('#comparison-workout-b');
+  const records = workouts.flatMap(workout => workout.exercises
+    .filter(exercise => exercise.name.toLocaleLowerCase('ru-RU') === name.toLocaleLowerCase('ru-RU'))
+    .map(exercise => ({ workout, exercise })))
+    .sort((a, b) => b.workout.createdAt - a.workout.createdAt);
+  if (records.length < 2) {
+    selectA.innerHTML = '';
+    selectB.innerHTML = '';
+    $('#exercise-comparison').innerHTML = emptyMessage('Нужны минимум две тренировки с этим упражнением для сравнения.');
+    return;
+  }
+  const options = records.map(record =>
+    `<option value="${escapeHtml(record.workout.id)}">${formatDate(record.workout.date, true)} · ${escapeHtml(record.workout.name)}</option>`
+  ).join('');
+  const oldA = selectA.value;
+  const oldB = selectB.value;
+  selectA.innerHTML = options;
+  selectB.innerHTML = options;
+  selectA.value = records.some(record => record.workout.id === oldA) ? oldA : records[1].workout.id;
+  selectB.value = records.some(record => record.workout.id === oldB) ? oldB : records[0].workout.id;
+  const first = records.find(record => record.workout.id === selectA.value);
+  const second = records.find(record => record.workout.id === selectB.value);
+  if (!first || !second || first.workout.id === second.workout.id) {
+    $('#exercise-comparison').innerHTML = emptyMessage('Выбери две разные тренировки.');
+    return;
+  }
+  const summarize = exercise => exercise.sets.filter(set => set.completed).map((set, index) =>
+    `${index + 1}. ${weightLabel(set.weight)} × ${set.reps}${set.rpe ? ` · RPE ${set.rpe}` : ''}`
+  ).join('<br>') || 'Нет выполненных подходов';
+  $('#exercise-comparison').innerHTML = `<div class="comparison-result"><div><strong>${escapeHtml(first.workout.name)}</strong><span>${summarize(first.exercise)}</span></div><div><strong>${escapeHtml(second.workout.name)}</strong><span>${summarize(second.exercise)}</span></div></div>`;
+}
+
 function renderCalendar() {
   const year = calendarDate.getFullYear();
   const month = calendarDate.getMonth();
@@ -1125,19 +1686,187 @@ function renderCalendar() {
   for (let day = 1; day <= daysInMonth; day++) {
     const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const count = workoutDays.get(date) || 0;
-    cells.push(`<button type="button" class="calendar-day${count ? ' has-workout' : ''}${date === today() ? ' is-today' : ''}${date === selectedCalendarDate ? ' selected' : ''}" data-calendar-date="${date}">${day}${count ? `<i>${count}</i>` : ''}</button>`);
+    const rest = data.restDays.includes(date);
+    cells.push(`<button type="button" class="calendar-day${count ? ' has-workout' : ''}${rest ? ' is-rest-day' : ''}${date === today() ? ' is-today' : ''}${date === selectedCalendarDate ? ' selected' : ''}" data-calendar-date="${date}">${day}${count ? `<i>${count}</i>` : ''}${rest ? '<b aria-label="День отдыха">·</b>' : ''}</button>`);
   }
   $('#calendar-days').innerHTML = cells.join('');
   const workouts = data.workouts.filter(workout => workout.date === selectedCalendarDate).sort((a, b) => a.createdAt - b.createdAt);
+  const isRestDay = data.restDays.includes(selectedCalendarDate);
+  $('#calendar-rest-status').textContent = isRestDay ? 'Этот день отмечен как день отдыха.' : '';
+  $('#calendar-mark-rest').textContent = isRestDay ? 'Убрать отметку об отдыхе' : 'Отметить день отдыха';
   $('#calendar-day-workouts').innerHTML = workouts.length
     ? `<p class="muted">${formatDate(selectedCalendarDate, true)}</p>${workouts.map(renderWorkoutCard).join('')}`
     : `<div class="empty-state">${formatDate(selectedCalendarDate, true)} · тренировок нет</div>`;
+}
+
+function renderExerciseLibrary() {
+  const library = window.FitTrackExerciseLibrary;
+  const items = library.all(data.customExercises);
+  const muscleFilter = $('#exercise-muscle-filter');
+  const equipmentFilter = $('#exercise-equipment-filter');
+  const selectedMuscle = muscleFilter.value;
+  const selectedEquipment = equipmentFilter.value;
+  muscleFilter.innerHTML = '<option value="">Все группы</option>' + Object.entries(library.muscles)
+    .map(([id, label]) => `<option value="${id}">${escapeHtml(label)}</option>`).join('');
+  equipmentFilter.innerHTML = '<option value="">Любое</option>' + [...new Set(items.flatMap(item => item.equipment))]
+    .sort((a, b) => a.localeCompare(b, 'ru'))
+    .map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('');
+  if ([...muscleFilter.options].some(option => option.value === selectedMuscle)) muscleFilter.value = selectedMuscle;
+  if ([...equipmentFilter.options].some(option => option.value === selectedEquipment)) equipmentFilter.value = selectedEquipment;
+
+  const query = $('#exercise-search').value.trim().toLocaleLowerCase('ru-RU');
+  const visible = items.filter(item => {
+    const muscles = [...item.primaryMuscles, ...item.secondaryMuscles];
+    const searchable = [item.nameRu, item.nameEn, ...item.equipment, item.instructions].join(' ').toLocaleLowerCase('ru-RU');
+    return (!query || searchable.includes(query)) &&
+      (!muscleFilter.value || muscles.includes(muscleFilter.value)) &&
+      (!equipmentFilter.value || item.equipment.includes(equipmentFilter.value));
+  });
+  $('#library-count').textContent = `${visible.length} из ${items.length}`;
+  $('#exercise-library-results').innerHTML = visible.length
+    ? visible.map(item => {
+      const primary = item.primaryMuscles.map(id => library.muscles[id]).filter(Boolean).join(', ');
+      const secondary = item.secondaryMuscles.map(id => library.muscles[id]).filter(Boolean).join(', ');
+      const alternatives = item.alternatives.map(id => library.findById(id, data.customExercises)?.nameRu || id).join(', ');
+      const favorite = data.exerciseFavorites.includes(item.id);
+      return `<article class="library-exercise entry-card">
+        <div class="entry-content"><strong>${escapeHtml(item.nameRu)}${item.nameEn ? ` · ${escapeHtml(item.nameEn)}` : ''}</strong>
+          <span>Основные: ${escapeHtml(primary || 'не указаны')}${secondary ? ` · Дополнительные: ${escapeHtml(secondary)}` : ''}</span>
+          <span>Оборудование: ${escapeHtml(item.equipment.join(', ') || 'не указано')}</span>
+          <details><summary>Техника, ошибки и альтернативы</summary><p>${escapeHtml(item.instructions || 'Описание не добавлено.')}</p>
+            ${item.mistakes.length ? `<p><strong>Ошибки:</strong> ${item.mistakes.map(escapeHtml).join('; ')}</p>` : ''}
+            ${alternatives ? `<p><strong>Альтернативы:</strong> ${escapeHtml(alternatives)}</p>` : ''}
+          </details>
+          <div class="library-actions"><button class="small-action" type="button" data-exercise-action="add" data-id="${escapeHtml(item.id)}">Добавить в тренировку</button><button class="small-action" type="button" data-exercise-action="favorite" data-id="${escapeHtml(item.id)}">${favorite ? '★ В избранном' : '☆ В избранное'}</button></div>
+        </div>
+      </article>`;
+    }).join('')
+    : emptyMessage('Подходящих упражнений нет. Измени фильтры или добавь своё упражнение.');
+}
+
+function renderAssistantExerciseOptions() {
+  const select = $('#assistant-exercise');
+  const selected = select.value;
+  select.innerHTML = '<option value="">Не выбрано</option>' + window.FitTrackExerciseLibrary.all(data.customExercises)
+    .map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.nameRu)}</option>`).join('');
+  if ([...select.options].some(option => option.value === selected)) select.value = selected;
+}
+
+function handleLibraryAction(event) {
+  const button = event.target.closest('[data-exercise-action]');
+  if (!button) return;
+  const item = window.FitTrackExerciseLibrary.findById(button.dataset.id, data.customExercises);
+  if (!item) return;
+  if (button.dataset.exerciseAction === 'favorite') {
+    const index = data.exerciseFavorites.indexOf(item.id);
+    if (index >= 0) data.exerciseFavorites.splice(index, 1);
+    else data.exerciseFavorites.push(item.id);
+    if (saveData()) renderExerciseLibrary();
+    return;
+  }
+  if (button.dataset.exerciseAction === 'add') {
+    showPage('training');
+    addExercise({
+      exerciseId: item.id,
+      muscleGroups: [...item.primaryMuscles, ...item.secondaryMuscles],
+      name: item.nameRu
+    });
+    $('#exercise-list').lastElementChild?.scrollIntoView({ behavior: motionEnabled() ? 'smooth' : 'auto', block: 'center' });
+  }
+}
+
+function addAssistantMessage(text, kind) {
+  const message = document.createElement('div');
+  message.className = `assistant-message ${kind}`;
+  message.textContent = text;
+  $('#assistant-messages').appendChild(message);
+  message.scrollIntoView({ behavior: motionEnabled() ? 'smooth' : 'auto', block: 'nearest' });
+}
+
+function initExerciseLibrary() {
+  const library = window.FitTrackExerciseLibrary;
+  const primary = $('#custom-exercise-primary');
+  primary.innerHTML = Object.entries(library.muscles)
+    .map(([id, label]) => `<option value="${id}">${escapeHtml(label)}</option>`).join('');
+  $('#custom-muscle-options').innerHTML = Object.entries(library.muscles)
+    .map(([id, label]) => `<label><input type="checkbox" value="${id}" data-custom-muscle><span>${escapeHtml(label)}</span></label>`).join('');
+  $('#exercise-search').addEventListener('input', renderExerciseLibrary);
+  $('#exercise-muscle-filter').addEventListener('change', renderExerciseLibrary);
+  $('#exercise-equipment-filter').addEventListener('change', renderExerciseLibrary);
+  $('#exercise-library-results').addEventListener('click', handleLibraryAction);
+  $('#muscle-map-view').addEventListener('click', event => {
+    const region = event.target.closest('[data-muscle]');
+    if (!region) return;
+    $('#exercise-muscle-filter').value = region.dataset.muscle;
+    $('#muscle-selection-label').textContent = `${library.muscles[region.dataset.muscle] || region.dataset.muscle}: упражнения ниже.`;
+    renderExerciseLibrary();
+  });
+  $('#muscle-map-view').addEventListener('keydown', event => {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-muscle]')) {
+      event.preventDefault();
+      event.target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+  });
+  $$('[data-map-view]').forEach(button => button.addEventListener('click', () => {
+    const view = button.dataset.mapView;
+    $$('.muscle-map-svg').forEach(svg => svg.classList.toggle('hidden', svg.dataset.anatomy !== view));
+    $$('[data-map-view]').forEach(item => item.classList.toggle('active', item === button));
+  }));
+  $('#custom-exercise-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const primaryMuscle = form.elements.primaryMuscle.value;
+    const secondaryMuscles = [...form.querySelectorAll('[data-custom-muscle]:checked')]
+      .map(input => input.value).filter(id => id !== primaryMuscle);
+    const item = library.normalizeCustom({
+      id: `custom-${makeId()}`,
+      nameRu: form.elements.nameRu.value,
+      nameEn: form.elements.nameEn.value,
+      primaryMuscles: [primaryMuscle],
+      secondaryMuscles,
+      equipment: form.elements.equipment.value.split(',').map(value => value.trim()).filter(Boolean),
+      instructions: form.elements.instructions.value,
+      mistakes: form.elements.mistakes.value.split(',').map(value => value.trim()).filter(Boolean),
+      alternatives: form.elements.alternatives.value.split(',').map(value => value.trim()).filter(Boolean)
+    });
+    if (data.customExercises.some(existing => existing.nameRu.toLocaleLowerCase('ru-RU') === item.nameRu.toLocaleLowerCase('ru-RU'))) {
+      showToast('Упражнение с таким русским названием уже есть в вашей библиотеке.');
+      return;
+    }
+    data.customExercises.push(item);
+    if (!saveData()) return;
+    form.reset();
+    renderExerciseLibrary();
+    renderAssistantExerciseOptions();
+    showToast('Своё упражнение добавлено.');
+  });
+  $('#assistant-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const question = $('#assistant-question').value.trim();
+    if (!question) return;
+    addAssistantMessage(question, 'assistant-question-message');
+    const selected = library.findById($('#assistant-exercise').value, data.customExercises);
+    const reply = window.FitTrackAssistant.answer(question, {
+      selectedExercise: selected,
+      library,
+      customExercises: data.customExercises,
+      workouts: data.workouts
+    });
+    addAssistantMessage(reply, 'assistant-reply');
+    $('#assistant-question').value = '';
+  });
+  renderExerciseLibrary();
+  renderAssistantExerciseOptions();
 }
 
 function renderProgress() {
   renderProgressCharts();
   renderPersonalRecords();
   renderCalendar();
+  renderMuscleExposure();
+  renderWellbeingStatistics();
+  renderDurationChart();
   $('.unit-label') && applyTheme();
 }
 
@@ -1146,13 +1875,14 @@ function renderAll() {
   renderMeals();
   renderTemplates();
   renderSettings();
-  renderProgressCharts();
-  renderPersonalRecords();
-  renderCalendar();
+  renderProgress();
+  renderBackupHistory();
+  renderExerciseLibrary();
+  renderAssistantExerciseOptions();
 }
 
 function exportData() {
-  const content = JSON.stringify({ ...data, version: 3 }, null, 2);
+  const content = JSON.stringify({ ...data, version: 4 }, null, 2);
   const blob = new Blob([content], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -1173,7 +1903,7 @@ async function importData(file) {
   }
   try {
     const parsed = JSON.parse(await file.text());
-    if (!parsed || !Array.isArray(parsed.workouts) || !Array.isArray(parsed.meals)) {
+    if (!validStoredData(parsed)) {
       throw new Error('В файле нет списка тренировок или питания.');
     }
     if (!window.confirm('Импорт заменит текущие данные FitTrack. Продолжить?')) return;
@@ -1181,16 +1911,99 @@ async function importData(file) {
     timerInterval = null;
     timerDeadline = 0;
     data = normalizeData(parsed, Number(parsed.version || 1) < 2);
-    if (!saveData()) return;
+    if (!saveData(true)) return;
     resetWorkoutForm();
     renderAll();
     restoreTimer();
     showToast('Данные импортированы.');
   } catch (error) {
     console.error('Не удалось импортировать резервную копию:', error);
-    showToast('Не удалось прочитать JSON. Проверь файл и попробуй ещё раз.');
+    showToast(`Не удалось импортировать JSON: ${error.message || 'проверь файл и попробуй ещё раз.'}`);
   } finally {
     $('#import-file').value = '';
+  }
+}
+
+function renderBackupHistory() {
+  const history = $('#backup-history');
+  const status = $('#backup-status');
+  if (!history || !status) return;
+  let lastSaved;
+  try {
+    lastSaved = localStorage.getItem(LAST_SAVED_KEY);
+  } catch (error) {
+    console.error('Не удалось прочитать дату сохранения FitTrack:', error);
+    status.textContent = 'Хранилище браузера недоступно. Экспорт и локальные копии могут не работать.';
+    history.innerHTML = emptyMessage('Не удалось прочитать локальное хранилище.');
+    return;
+  }
+  status.textContent = lastSaved
+    ? `Последнее сохранение: ${new Date(lastSaved).toLocaleString('ru-RU')}. Копии хранятся только на этом устройстве.`
+    : 'Дата предыдущего сохранения неизвестна. Первая копия появится при следующем сохранении.';
+  if (dataLoadWarning) status.textContent = `${dataLoadWarning} ${status.textContent}`;
+  try {
+    const entries = window.FitTrackBackup.read();
+    history.innerHTML = entries.length
+      ? entries.map(entry => `<article class="entry-card backup-entry">
+          <div class="entry-content"><strong>${new Date(entry.createdAt).toLocaleString('ru-RU')}</strong><span>${escapeHtml(entry.reason)}</span></div>
+          <div class="entry-actions"><button class="small-action" type="button" data-backup-action="restore" data-id="${escapeHtml(entry.id)}">Восстановить</button><button class="small-action danger-text" type="button" data-backup-action="delete" data-id="${escapeHtml(entry.id)}">Удалить</button></div>
+        </article>`).join('')
+      : emptyMessage('Локальных копий пока нет.');
+  } catch (error) {
+    console.error('Не удалось показать локальные копии:', error);
+    history.innerHTML = emptyMessage('Не удалось прочитать историю копий.');
+  }
+}
+
+function createManualBackup() {
+  try {
+    const source = getCurrentDataSnapshot();
+    window.FitTrackBackup.create(source, 'Ручная локальная копия', true);
+    renderBackupHistory();
+    showToast('Локальная копия создана на этом устройстве.');
+  } catch (error) {
+    console.error('Не удалось создать локальную копию:', error);
+    showToast('Не удалось создать копию. Проверь свободное место браузера.');
+  }
+}
+
+function handleBackupAction(event) {
+  const button = event.target.closest('[data-backup-action]');
+  if (!button) return;
+  const backup = window.FitTrackBackup.get(button.dataset.id);
+  if (!backup) {
+    showToast('Эта резервная копия больше недоступна.');
+    renderBackupHistory();
+    return;
+  }
+  if (button.dataset.backupAction === 'delete') {
+    if (!window.confirm('Удалить эту локальную резервную копию?')) return;
+    try {
+      window.FitTrackBackup.remove(backup.id);
+      renderBackupHistory();
+      showToast('Резервная копия удалена.');
+    } catch (error) {
+      console.error('Не удалось удалить локальную копию:', error);
+      showToast('Не удалось удалить резервную копию.');
+    }
+    return;
+  }
+  if (button.dataset.backupAction !== 'restore') return;
+  if (!window.confirm('Восстановить эту копию? Текущие данные сначала сохранятся в историю резервных копий.')) return;
+  try {
+    const current = getCurrentDataSnapshot();
+    window.FitTrackBackup.create(current, 'Перед восстановлением резервной копии', true);
+    const parsed = JSON.parse(backup.data);
+    if (!validStoredData(parsed)) throw new Error('Копия повреждена или имеет неверный формат.');
+    data = normalizeData(parsed, Number(parsed.version || 1) < 2);
+    if (!saveData(true)) return;
+    resetWorkoutForm();
+    renderAll();
+    restoreTimer();
+    showToast('Локальная копия восстановлена.');
+  } catch (error) {
+    console.error('Не удалось восстановить локальную копию:', error);
+    showToast(`Не удалось восстановить копию: ${error.message}`);
   }
 }
 
@@ -1299,18 +2112,30 @@ function initSetSwipes(list) {
 
 function initWorkoutEvents() {
   initSetSwipes($('#exercise-list'));
+  $('#begin-workout').addEventListener('click', startWorkout);
+  $('#workout-results-dialog').addEventListener('click', handleWorkoutResultAction);
   $('#add-exercise').addEventListener('click', () => addExercise());
   $('#apply-template').addEventListener('click', applyTemplate);
   $('#save-template').addEventListener('click', () => saveTemplate());
   $('#cancel-workout-edit').addEventListener('click', resetWorkoutForm);
+  $('#template-list').addEventListener('click', handleTemplateAction);
+  $('#template-category-filter').addEventListener('change', renderTemplates);
   $('#exercise-list').addEventListener('click', event => {
     const card = event.target.closest('.exercise-card');
     if (!card) return;
-    if (event.target.closest('.remove-exercise')) {
+    if (event.target.closest('.move-exercise-up') && card.previousElementSibling) {
+      card.parentElement.insertBefore(card, card.previousElementSibling);
+    } else if (event.target.closest('.move-exercise-down') && card.nextElementSibling) {
+      card.parentElement.insertBefore(card.nextElementSibling, card);
+    } else if (event.target.closest('.remove-exercise')) {
       card.remove();
       updateExerciseCount();
     } else if (event.target.closest('.add-set')) {
-      addSetRow(card.querySelector('.set-list'), {}, true);
+      const previous = findExerciseHistory(card.querySelector('.exercise-name').value, $('#workout-form').dataset.editingId)[0]?.exercise;
+      const index = card.querySelectorAll('.set-swipe').length;
+      addSetRow(card.querySelector('.set-list'), {}, true, previous?.sets[index]);
+    } else if (event.target.closest('.copy-previous-sets')) {
+      copyPreviousSets(card);
     } else if (event.target.closest('.remove-set, .swipe-remove-set')) {
       removeSet(event.target.closest('.set-swipe'), event.detail === 0);
     } else if (event.target.closest('.exercise-history-button')) {
@@ -1325,6 +2150,11 @@ function initWorkoutEvents() {
       const card = event.target.closest('.exercise-card');
       const restSeconds = Number(card.querySelector('.exercise-rest').value) || data.settings.restSeconds;
       startTimer(restSeconds, 'Отдых после подхода');
+    }
+  });
+  $('#workout-form').addEventListener('change', event => {
+    if (['fatigue', 'discomfort'].includes(event.target.name) && Number(event.target.value) >= 4) {
+      showToast('Ты отметил(а) сильную усталость или дискомфорт. Останови нагрузку и отдохни.');
     }
   });
   $('#workout-form').addEventListener('submit', event => {
@@ -1343,14 +2173,28 @@ function initWorkoutEvents() {
       name: form.elements.name.value.trim(),
       date: existing?.date || today(),
       createdAt: existing?.createdAt || Date.now(),
+      startedAt: existing ? existing.startedAt : activeWorkoutStartedAt || null,
+      finishedAt: existing ? existing.finishedAt : (activeWorkoutStartedAt ? Date.now() : null),
+      durationSeconds: existing ? existing.durationSeconds : (activeWorkoutStartedAt
+        ? Math.max(0, Math.round((Date.now() - activeWorkoutStartedAt) / 1000))
+        : 0),
+      notes: form.elements.notes.value.trim(),
+      wellbeing: readFormWellbeing(),
       exercises
     };
-    if (existing) data.workouts[data.workouts.indexOf(existing)] = workout;
+    const existingIndex = existing ? data.workouts.indexOf(existing) : -1;
+    if (existingIndex >= 0) data.workouts[existingIndex] = workout;
     else data.workouts.push(workout);
-    if (!saveData()) return;
+    if (!saveData()) {
+      if (existingIndex >= 0) data.workouts[existingIndex] = existing;
+      else data.workouts = data.workouts.filter(item => item.id !== workout.id);
+      return;
+    }
     resetWorkoutForm();
     renderAll();
-    showToast(existing ? 'Изменения тренировки сохранены.' : 'Тренировка сохранена.');
+    showWorkoutResults(workout);
+    if (!existing) showToast('Тренировка сохранена.');
+    else showToast('Изменения тренировки сохранены.');
   });
   $('#workout-history').addEventListener('click', handleWorkoutAction);
   $('#recent-workouts').addEventListener('click', handleWorkoutAction);
@@ -1362,6 +2206,7 @@ function handleWorkoutAction(event) {
   if (!button) return;
   const workout = data.workouts.find(item => item.id === button.dataset.id);
   if (!workout) return;
+  if (button.dataset.workoutAction === 'summary') showWorkoutResults(workout);
   if (button.dataset.workoutAction === 'edit') editWorkout(workout);
   if (button.dataset.workoutAction === 'template') saveTemplate(workout.exercises, workout.name);
   if (button.dataset.workoutAction === 'delete' && window.confirm(`Удалить тренировку «${workout.name}»?`)) {
@@ -1504,18 +2349,26 @@ function initSettingsEvents() {
   $('#export-data').addEventListener('click', exportData);
   $('#import-data').addEventListener('click', () => $('#import-file').click());
   $('#import-file').addEventListener('change', event => importData(event.target.files[0]));
+  $('#create-backup').addEventListener('click', createManualBackup);
+  $('#backup-history').addEventListener('click', handleBackupAction);
   $('#delete-data').addEventListener('click', () => {
     if (!window.confirm('Удалить все тренировки, питание, шаблоны, избранное и настройки? Это действие нельзя отменить.')) return;
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(PREVIOUS_STORAGE_KEY);
+      localStorage.removeItem(OLDER_STORAGE_KEY);
       localStorage.removeItem(LEGACY_STORAGE_KEY);
+      localStorage.removeItem(LAST_SAVED_KEY);
+      localStorage.removeItem('fittrack-local-backups-v1');
     } catch (error) {
       console.error('Не удалось удалить сохранённые данные FitTrack:', error);
       showToast('Не удалось удалить данные. Проверь разрешения браузера.');
       return;
     }
     data = DEFAULT_DATA();
+    dataStorageSource = null;
+    dataWritesBlocked = false;
+    dataLoadWarning = '';
     window.clearInterval(timerInterval);
     timerInterval = null;
     timerDeadline = 0;
@@ -1533,6 +2386,10 @@ function initSettingsEvents() {
 
 function initProgressEvents() {
   $('#progress-exercise').addEventListener('change', renderProgressCharts);
+  $('#analytics-period').addEventListener('change', renderProgress);
+  ['#comparison-workout-a', '#comparison-workout-b'].forEach(selector => {
+    $(selector).addEventListener('change', () => renderExerciseComparison($('#progress-exercise').value));
+  });
   $('#calendar-prev').addEventListener('click', () => {
     calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1);
     renderCalendar();
@@ -1547,10 +2404,17 @@ function initProgressEvents() {
     selectedCalendarDate = button.dataset.calendarDate;
     renderCalendar();
   });
+  $('#calendar-mark-rest').addEventListener('click', () => {
+    const index = data.restDays.indexOf(selectedCalendarDate);
+    if (index >= 0) data.restDays.splice(index, 1);
+    else data.restDays.push(selectedCalendarDate);
+    if (saveData()) renderCalendar();
+  });
 }
 
 function init() {
   initNavigation();
+  initExerciseLibrary();
   initWorkoutEvents();
   initMealEvents();
   initSettingsEvents();

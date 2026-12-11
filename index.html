@@ -12,12 +12,12 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
-  <title>FitTrack 3.0 — твой ритм</title>
+  <title>FitTrack 4.0 — твой ритм</title>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">3.0</span></span></a>
+      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">4.0</span></span></a>
       <button class="avatar" id="profile-button" aria-label="Настройки профиля">FT</button>
     </header>
 
@@ -46,8 +46,15 @@
 
       <section class="page" id="page-training" aria-labelledby="training-title">
         <div class="page-heading"><p class="eyebrow">ДВИЖЕНИЕ — ЭТО СИЛА</p><h1 id="training-title">Тренировки</h1><p class="muted">Каждый подход — отдельная запись.</p></div>
+        <section class="panel template-manager" aria-labelledby="templates-title">
+          <div class="panel-heading"><div><span class="step-number">00</span><h2 id="templates-title">Шаблоны тренировок</h2></div><button class="text-button" type="button" data-go="library">Упражнения ↗</button></div>
+          <label class="field-label" for="template-category-filter">Категория</label>
+          <select id="template-category-filter"><option value="">Все категории</option></select>
+          <div id="template-list" class="list-stack"></div>
+        </section>
         <form id="workout-form" class="panel form-panel">
           <div class="panel-heading"><div><span class="step-number">01</span><h2 id="workout-form-title">Новая тренировка</h2></div><span class="live-dot">●</span></div>
+          <div class="workout-start-row"><button type="button" class="button button-outline" id="begin-workout">Начать тренировку</button><span id="workout-started-status" class="muted" aria-live="polite">Время не запущено</span></div>
           <label class="field-label" for="workout-name">Название</label>
           <input id="workout-name" name="name" maxlength="60" placeholder="Например, Силовая А" required>
           <div class="template-tools">
@@ -63,6 +70,19 @@
             <button class="button button-primary" id="save-workout" type="submit">Сохранить тренировку <span>↗</span></button>
           </div>
           <button type="button" class="text-button cancel-edit hidden" id="cancel-workout-edit">Отменить редактирование</button>
+          <details class="wellbeing-panel"><summary>Самочувствие и заметки · необязательно</summary>
+            <p class="api-note">Оцени по желанию от 1 (низко) до 5 (высоко). При боли или сильной усталости остановись и отдохни.</p>
+            <div class="input-grid">
+              <label><span>Энергия</span><select name="energy"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
+              <label><span>Качество сна</span><select name="sleep"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
+              <label><span>Усталость</span><select name="fatigue"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
+              <label><span>Настроение</span><select name="mood"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
+              <label><span>Мышечный дискомфорт</span><select name="discomfort"><option value="">Не отмечено</option><option value="1">1 · нет / низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · сильно</option></select></label>
+              <label><span>Общее состояние до</span><select name="overallBefore"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · отлично</option></select></label>
+              <label><span>Общее состояние после</span><select name="overallAfter"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · отлично</option></select></label>
+            </div>
+            <label class="field-label" for="workout-notes">Заметки к тренировке</label><textarea id="workout-notes" name="notes" maxlength="1000" placeholder="По желанию"></textarea>
+          </details>
         </form>
 
         <div class="timer-card panel" id="rest-timer">
@@ -120,8 +140,76 @@
         <div id="meal-history" class="list-stack"></div>
       </section>
 
+      <section class="page" id="page-library" aria-labelledby="library-title">
+        <div class="page-heading"><p class="eyebrow">СПРАВОЧНИК ДВИЖЕНИЙ</p><h1 id="library-title">Упражнения</h1><p class="muted">Локальная библиотека с техникой и мышечными группами.</p></div>
+        <div class="panel muscle-map-panel">
+          <div class="panel-heading"><div><span class="step-number">01</span><h2>Карта мышц</h2></div></div>
+          <div class="inline-controls map-view-controls"><button class="button button-outline active" type="button" data-map-view="front">Спереди</button><button class="button button-outline" type="button" data-map-view="back">Сзади</button></div>
+          <div id="muscle-map-view" class="muscle-map-view">
+            <svg class="muscle-map-svg" data-anatomy="front" viewBox="0 0 220 430" role="img" aria-label="Карта мышц, вид спереди">
+              <path class="body-silhouette" d="M88 18Q110 4 132 18L146 36 174 47 191 76 181 142 165 166 171 211 157 248 153 319 144 408 120 412 110 338 100 412 76 408 67 319 63 248 49 211 55 166 39 142 29 76 46 47 74 36Z"/>
+              <path class="muscle-region" data-muscle="shoulders" tabindex="0" role="button" aria-label="Плечи" d="M47 48Q62 39 79 53L71 83Q55 86 43 75Z"/>
+              <path class="muscle-region" data-muscle="shoulders" tabindex="0" role="button" aria-label="Плечи" d="M173 48Q158 39 141 53L149 83Q165 86 177 75Z"/>
+              <path class="muscle-region" data-muscle="chest" tabindex="0" role="button" aria-label="Грудь" d="M75 64Q91 51 108 64L106 101Q88 105 75 91Z"/>
+              <path class="muscle-region" data-muscle="chest" tabindex="0" role="button" aria-label="Грудь" d="M145 64Q129 51 112 64L114 101Q132 105 145 91Z"/>
+              <path class="muscle-region" data-muscle="biceps" tabindex="0" role="button" aria-label="Бицепс" d="M45 83Q57 81 67 91L61 137Q51 142 43 128Z"/>
+              <path class="muscle-region" data-muscle="biceps" tabindex="0" role="button" aria-label="Бицепс" d="M175 83Q163 81 153 91L159 137Q169 142 177 128Z"/>
+              <path class="muscle-region" data-muscle="forearms" tabindex="0" role="button" aria-label="Предплечья" d="M43 139Q53 142 62 138L57 190Q49 199 39 188Z"/>
+              <path class="muscle-region" data-muscle="forearms" tabindex="0" role="button" aria-label="Предплечья" d="M177 139Q167 142 158 138L163 190Q171 199 181 188Z"/>
+              <path class="muscle-region" data-muscle="abs" tabindex="0" role="button" aria-label="Мышцы живота" d="M82 106Q110 100 138 106L134 166Q110 175 86 166Z"/>
+              <path class="muscle-region" data-muscle="quads" tabindex="0" role="button" aria-label="Квадрицепсы" d="M72 207Q91 198 106 207L100 290Q88 302 73 286Z"/>
+              <path class="muscle-region" data-muscle="quads" tabindex="0" role="button" aria-label="Квадрицепсы" d="M148 207Q129 198 114 207L120 290Q132 302 147 286Z"/>
+              <path class="muscle-region" data-muscle="calves" tabindex="0" role="button" aria-label="Икры" d="M75 302Q89 296 99 304L95 372Q85 381 76 370Z"/>
+              <path class="muscle-region" data-muscle="calves" tabindex="0" role="button" aria-label="Икры" d="M145 302Q131 296 121 304L125 372Q135 381 144 370Z"/>
+            </svg>
+            <svg class="muscle-map-svg hidden" data-anatomy="back" viewBox="0 0 220 430" role="img" aria-label="Карта мышц, вид сзади">
+              <path class="body-silhouette" d="M88 18Q110 4 132 18L146 36 174 47 191 76 181 142 165 166 171 211 157 248 153 319 144 408 120 412 110 338 100 412 76 408 67 319 63 248 49 211 55 166 39 142 29 76 46 47 74 36Z"/>
+              <path class="muscle-region" data-muscle="traps" tabindex="0" role="button" aria-label="Трапеции" d="M79 48Q110 36 141 48L133 86 110 101 87 86Z"/>
+              <path class="muscle-region" data-muscle="shoulders" tabindex="0" role="button" aria-label="Задняя часть плеч" d="M46 51Q62 41 79 56L69 86Q53 86 42 74Z"/>
+              <path class="muscle-region" data-muscle="shoulders" tabindex="0" role="button" aria-label="Задняя часть плеч" d="M174 51Q158 41 141 56L151 86Q167 86 178 74Z"/>
+              <path class="muscle-region" data-muscle="triceps" tabindex="0" role="button" aria-label="Трицепс" d="M44 88Q55 82 68 91L62 139Q52 143 43 129Z"/>
+              <path class="muscle-region" data-muscle="triceps" tabindex="0" role="button" aria-label="Трицепс" d="M176 88Q165 82 152 91L158 139Q168 143 177 129Z"/>
+              <path class="muscle-region" data-muscle="forearms" tabindex="0" role="button" aria-label="Предплечья" d="M43 141Q53 143 62 139L57 190Q49 199 39 188Z"/>
+              <path class="muscle-region" data-muscle="forearms" tabindex="0" role="button" aria-label="Предплечья" d="M177 141Q167 143 158 139L163 190Q171 199 181 188Z"/>
+              <path class="muscle-region" data-muscle="back" tabindex="0" role="button" aria-label="Широчайшие мышцы спины" d="M78 91Q92 82 106 98L104 164Q90 179 78 151Z"/>
+              <path class="muscle-region" data-muscle="back" tabindex="0" role="button" aria-label="Широчайшие мышцы спины" d="M142 91Q128 82 114 98L116 164Q130 179 142 151Z"/>
+              <path class="muscle-region" data-muscle="glutes" tabindex="0" role="button" aria-label="Ягодицы" d="M74 174Q91 164 108 177L105 215Q88 225 73 210Z"/>
+              <path class="muscle-region" data-muscle="glutes" tabindex="0" role="button" aria-label="Ягодицы" d="M146 174Q129 164 112 177L115 215Q132 225 147 210Z"/>
+              <path class="muscle-region" data-muscle="hamstrings" tabindex="0" role="button" aria-label="Задняя поверхность бедра" d="M72 218Q90 212 105 220L101 290Q88 301 73 286Z"/>
+              <path class="muscle-region" data-muscle="hamstrings" tabindex="0" role="button" aria-label="Задняя поверхность бедра" d="M148 218Q130 212 115 220L119 290Q132 301 147 286Z"/>
+              <path class="muscle-region" data-muscle="calves" tabindex="0" role="button" aria-label="Икры" d="M75 302Q89 296 99 304L95 372Q85 381 76 370Z"/>
+              <path class="muscle-region" data-muscle="calves" tabindex="0" role="button" aria-label="Икры" d="M145 302Q131 296 121 304L125 372Q135 381 144 370Z"/>
+            </svg>
+          </div>
+          <p id="muscle-selection-label" class="api-note">Выбери область на схеме, чтобы найти упражнения.</p>
+        </div>
+        <div class="panel library-panel">
+          <div class="panel-heading"><div><span class="step-number">02</span><h2>Каталог упражнений</h2></div><span id="library-count" class="muted"></span></div>
+          <label class="field-label" for="exercise-search">Поиск</label><input id="exercise-search" type="search" maxlength="80" placeholder="Название или оборудование">
+          <div class="input-grid">
+            <label><span>Мышечная группа</span><select id="exercise-muscle-filter"><option value="">Все группы</option></select></label>
+            <label><span>Оборудование</span><select id="exercise-equipment-filter"><option value="">Любое</option></select></label>
+          </div>
+          <div id="exercise-library-results" class="list-stack"></div>
+        </div>
+        <form id="custom-exercise-form" class="panel settings-panel">
+          <div class="panel-heading"><div><span class="step-number">03</span><h2>Своё упражнение</h2></div></div>
+          <label class="field-label" for="custom-exercise-name">Название по-русски</label><input id="custom-exercise-name" name="nameRu" maxlength="80" required>
+          <label class="field-label" for="custom-exercise-name-en">Название на английском</label><input id="custom-exercise-name-en" name="nameEn" maxlength="80">
+          <label class="field-label" for="custom-exercise-primary">Основная мышца</label><select id="custom-exercise-primary" name="primaryMuscle" required></select>
+          <fieldset class="schedule-fieldset"><legend>Дополнительные мышцы</legend><div id="custom-muscle-options" class="custom-muscle-options"></div></fieldset>
+          <label class="field-label" for="custom-exercise-equipment">Оборудование через запятую</label><input id="custom-exercise-equipment" name="equipment" maxlength="160" placeholder="Например, гантели, скамья">
+          <label class="field-label" for="custom-exercise-instructions">Техника выполнения</label><textarea id="custom-exercise-instructions" name="instructions" maxlength="1200" required></textarea>
+          <label class="field-label" for="custom-exercise-mistakes">Распространённые ошибки, через запятую</label><textarea id="custom-exercise-mistakes" name="mistakes" maxlength="500"></textarea>
+          <label class="field-label" for="custom-exercise-alternatives">Альтернативы, через запятую</label><input id="custom-exercise-alternatives" name="alternatives" maxlength="300">
+          <button class="button button-primary full-width" type="submit">Добавить в библиотеку</button>
+        </form>
+        <button class="button button-outline full-width" type="button" data-go="assistant">Открыть локальный AI-помощник</button>
+      </section>
+
       <section class="page" id="page-progress" aria-labelledby="progress-title">
-        <div class="page-heading"><p class="eyebrow">МАЛЕНЬКИЕ ШАГИ — БОЛЬШОЙ ПУТЬ</p><h1 id="progress-title">Прогресс</h1><p class="muted">Твоя последовательность — уже результат.</p></div>
+        <div class="page-heading"><p class="eyebrow">МАЛЕНЬКИЕ ШАГИ — БОЛЬШОЙ ПУТЬ</p><h1 id="progress-title">Прогресс</h1><p class="muted">Твоя последовательность — уже результат.</p><button class="button button-outline" type="button" data-go="assistant">Спросить AI-помощника</button></div>
+        <div class="panel analytics-filter"><label class="field-label" for="analytics-period">Период анализа</label><select id="analytics-period"><option value="week">Неделя</option><option value="month">Месяц</option><option value="quarter">Три месяца</option><option value="half-year">Полгода</option><option value="year">Год</option><option value="all" selected>Всё время</option></select></div>
         <div class="progress-feature panel"><div><p class="eyebrow">ТРЕНИРОВКИ ЗА ВСЁ ВРЕМЯ</p><strong id="progress-total">0</strong><span>твой путь складывается из шагов</span></div><div class="progress-graphic" aria-hidden="true"><div class="progress-circle">↗</div><span>МОЙ<br>ПУТЬ</span></div></div>
 
         <div class="section-heading"><div><p class="eyebrow">ДИНАМИКА</p><h2>Результаты по упражнению</h2></div></div>
@@ -130,7 +218,17 @@
           <select id="progress-exercise"><option value="">Добавь тренировку, чтобы увидеть график</option></select>
           <h3>Рабочий вес · <span class="unit-label">кг</span></h3><div id="weight-chart" class="line-chart"></div>
           <h3>Повторения</h3><div id="reps-chart" class="line-chart"></div>
+          <h3>RPE по подходам</h3><div id="rpe-chart" class="line-chart"></div>
+          <h3>Сравнить две тренировки</h3>
+          <div class="input-grid comparison-selects"><label><span>Первая</span><select id="comparison-workout-a"></select></label><label><span>Вторая</span><select id="comparison-workout-b"></select></label></div>
+          <div id="exercise-comparison"></div>
         </div>
+        <div class="section-heading"><div><p class="eyebrow">БАЛАНС ДВИЖЕНИЯ</p><h2>Мышечные группы за период</h2></div></div>
+        <div class="panel muscle-exposure-panel"><p class="api-note">Это обзор сохранённых упражнений, а не план или требование тренировать каждую группу ежедневно.</p><div id="muscle-exposure" class="muscle-exposure"></div></div>
+        <div class="section-heading"><div><p class="eyebrow">САМОЧУВСТВИЕ</p><h2>RPE и ощущения</h2></div></div>
+        <div id="wellbeing-statistics" class="panel wellbeing-statistics"></div>
+        <div class="section-heading"><div><p class="eyebrow">ВРЕМЯ</p><h2>Продолжительность тренировок</h2></div></div>
+        <div class="panel chart-panel"><div id="duration-chart" class="line-chart"></div></div>
 
         <div class="section-heading"><div><p class="eyebrow">ЛИЧНЫЕ РЕКОРДЫ</p><h2>Лучшие подходы</h2></div></div>
         <div id="personal-records" class="list-stack"></div>
@@ -145,7 +243,17 @@
 
         <div class="section-heading calendar-heading"><div><p class="eyebrow">ИСТОРИЯ ПО ДАТАМ</p><h2>Календарь</h2></div><div class="inline-controls"><button class="button button-outline icon-button" id="calendar-prev" type="button" aria-label="Предыдущий месяц">‹</button><span id="calendar-label"></span><button class="button button-outline icon-button" id="calendar-next" type="button" aria-label="Следующий месяц">›</button></div></div>
         <div class="calendar panel"><div class="calendar-grid calendar-weekdays"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div><div class="calendar-grid" id="calendar-days"></div></div>
+        <p id="calendar-rest-status" class="api-note"></p><button class="button button-outline full-width" id="calendar-mark-rest" type="button">Отметить день отдыха</button>
         <div id="calendar-day-workouts" class="list-stack calendar-day-list"></div>
+      </section>
+
+      <section class="page" id="page-assistant" aria-labelledby="assistant-title">
+        <div class="page-heading"><p class="eyebrow">ЛОКАЛЬНЫЕ ПОДСКАЗКИ</p><h1 id="assistant-title">AI-помощник</h1><p class="muted">Работает на встроенных правилах, это не языковая модель и не медицинский специалист. Переписка не отправляется в интернет.</p><button class="button button-outline" type="button" data-go="progress">Назад к прогрессу</button></div>
+        <div class="panel assistant-panel">
+          <label class="field-label" for="assistant-exercise">Упражнение (необязательно)</label><select id="assistant-exercise"><option value="">Не выбрано</option></select>
+          <div id="assistant-messages" class="assistant-messages" aria-live="polite"><div class="assistant-message assistant-reply">Привет! Могу объяснить RPE и технику, найти альтернативы или кратко описать твои сохранённые записи.</div></div>
+          <form id="assistant-form" class="assistant-form"><label class="field-label" for="assistant-question">Твой вопрос</label><textarea id="assistant-question" maxlength="500" required placeholder="Например: что означает RPE 7?"></textarea><button class="button button-primary full-width" type="submit">Ответить</button></form>
+        </div>
       </section>
 
       <section class="page" id="page-settings" aria-labelledby="settings-title">
@@ -163,14 +271,14 @@
         <form id="preferences-form" class="panel settings-panel">
           <div class="panel-heading"><div><span class="step-number">02</span><h2>Цели и оформление</h2></div></div>
           <div class="input-grid">
-            <label><span>Тренировок в неделю</span><input name="weeklyGoal" type="number" min="0" max="14" step="1"></label>
-            <label><span>Подходов в неделю</span><input name="weeklySetGoal" type="number" min="0" max="500" step="1"></label>
+            <label><span>Необязательный ориентир: тренировок в неделю (0 — нет)</span><input name="weeklyGoal" type="number" min="0" max="14" step="1"></label>
+            <label><span>Необязательный ориентир: подходов в неделю (0 — нет)</span><input name="weeklySetGoal" type="number" min="0" max="500" step="1"></label>
             <label><span>Отдых между подходами, сек</span><input name="restSeconds" type="number" min="5" max="3600" step="5"></label>
             <label><span>Ориентир регулярности питания, приёмов в день</span><input name="dailyMealsGoal" type="number" min="0" max="12" step="1"></label>
             <label><span>Единицы веса</span><select name="unit"><option value="kg">Килограммы (кг)</option><option value="lb">Фунты (фунты)</option></select></label>
             <label><span>Цвет акцента</span><select name="theme"><option value="green">Неоново-зелёный</option><option value="lime">Салатовый</option><option value="violet">Фиолетовый</option></select></label>
           </div>
-          <fieldset class="schedule-fieldset"><legend>Дни тренировок</legend><div class="day-picker">
+          <fieldset class="schedule-fieldset"><legend>Дни тренировок</legend><p class="api-note">Это гибкая подсказка, а не обязательное расписание. Дни отдыха можно менять.</p><div class="day-picker">
             <label><input type="checkbox" name="schedule" value="1"><span>Пн</span></label><label><input type="checkbox" name="schedule" value="2"><span>Вт</span></label><label><input type="checkbox" name="schedule" value="3"><span>Ср</span></label><label><input type="checkbox" name="schedule" value="4"><span>Чт</span></label><label><input type="checkbox" name="schedule" value="5"><span>Пт</span></label><label><input type="checkbox" name="schedule" value="6"><span>Сб</span></label><label><input type="checkbox" name="schedule" value="0"><span>Вс</span></label>
           </div></fieldset>
           <fieldset class="schedule-fieldset"><legend>Дни восстановления — твой ориентир</legend><div class="day-picker">
@@ -188,6 +296,10 @@
         <div class="panel settings-panel">
           <div class="panel-heading"><div><span class="step-number">03</span><h2>Данные приложения</h2></div></div>
           <p class="muted">Экспортируй копию, чтобы перенести записи на другое устройство.</p>
+          <p class="api-note" id="backup-status" aria-live="polite"></p>
+          <button class="button button-outline full-width" id="create-backup" type="button">Создать локальную копию</button>
+          <div class="section-heading"><div><h3>История локальных копий</h3></div></div>
+          <div id="backup-history" class="list-stack"></div>
           <div class="backup-actions"><button class="button button-outline" id="export-data" type="button">Экспорт JSON</button><button class="button button-outline" id="import-data" type="button">Импорт JSON</button><input id="import-file" class="hidden" type="file" accept="application/json,.json"></div>
           <button class="button button-danger full-width" id="delete-data" type="button">Удалить все данные</button>
         </div>
@@ -211,10 +323,11 @@
 
   <template id="exercise-template">
     <div class="exercise-card">
-      <div class="exercise-top"><input class="exercise-name" aria-label="Название упражнения" maxlength="60" placeholder="Название упражнения" required><button type="button" class="exercise-history-button">История</button><button type="button" class="remove-exercise" aria-label="Удалить упражнение">×</button></div>
+      <div class="exercise-top"><input class="exercise-name" aria-label="Название упражнения" maxlength="60" placeholder="Название упражнения" required><button type="button" class="move-exercise-up" aria-label="Переместить упражнение выше">↑</button><button type="button" class="move-exercise-down" aria-label="Переместить упражнение ниже">↓</button><button type="button" class="exercise-history-button">История</button><button type="button" class="copy-previous-sets hidden">Скопировать прошлые</button><button type="button" class="remove-exercise" aria-label="Удалить упражнение">×</button></div>
       <label class="field-label">Заметка к упражнению<textarea class="exercise-note" maxlength="300" placeholder="Техника, самочувствие или подсказка"></textarea></label>
       <label class="exercise-rest-setting"><span>Отдых для этого упражнения, сек</span><input class="exercise-rest" type="number" min="5" max="3600" step="5" inputmode="numeric" placeholder="Общий таймер"></label>
-      <div class="set-heading"><span>Подходы</span><span>Вес · <b class="unit-label">кг</b></span><span>Повторы</span><span>Готово</span><span></span></div>
+      <div class="set-heading"><span>Подходы</span><span>Вес · <b class="unit-label">кг</b></span><span>Повторы</span><span>RPE</span><span>Готово</span><span></span></div>
+      <p class="api-note rpe-note">RPE: 1 — очень легко, 5 — умеренно, 7 — тяжело, 10 — предельно тяжело. Поле необязательное; стремиться к 10 не нужно.</p>
       <div class="set-list"></div>
       <button type="button" class="text-button add-set">＋ Добавить подход</button>
       <div class="exercise-timeline hidden"></div>
@@ -226,11 +339,18 @@
       <div class="set-row">
         <span class="set-index"></span><input class="set-weight" type="number" min="0" max="2000" step="0.5" placeholder="Вес" aria-label="Вес подхода" required>
         <input class="set-reps" type="number" min="1" max="1000" step="1" placeholder="Повторы" aria-label="Повторы в подходе" required>
+        <input class="set-rpe" type="number" min="1" max="10" step="1" placeholder="—" aria-label="Сложность подхода RPE от 1 до 10">
         <label class="set-check-label"><input class="set-complete" type="checkbox" aria-label="Подход выполнен"><span></span></label>
         <button type="button" class="remove-set" aria-label="Удалить подход">×</button>
       </div>
+      <small class="previous-set-info"></small>
     </div>
   </template>
+  <dialog id="workout-results-dialog" class="scanner-dialog workout-results-dialog">
+    <div class="scanner-heading"><h2>Итоги тренировки</h2><button class="remove-exercise" type="button" data-result-action="close" aria-label="Закрыть">×</button></div>
+    <div id="workout-results-content"></div>
+    <div class="results-actions"><button class="button button-outline" type="button" data-result-action="edit">Изменить</button><button class="button button-outline" type="button" data-result-action="template">Сохранить шаблон</button><button class="button button-primary" type="button" data-result-action="image">Скачать сводку</button></div>
+  </dialog>
   <dialog id="scanner-dialog" class="scanner-dialog">
     <div class="scanner-heading"><h2>Сканировать штрихкод</h2><button class="remove-exercise" id="close-scanner" type="button" aria-label="Закрыть">×</button></div>
     <div class="scanner-viewport"><video id="scanner-video" playsinline muted></video><span class="scanner-frame" aria-hidden="true"></span></div>
@@ -238,6 +358,9 @@
     <form id="scanner-manual-form" class="scanner-manual-form"><label class="field-label" for="scanner-manual-code">Введи штрихкод вручную</label><div class="inline-controls"><input id="scanner-manual-code" inputmode="numeric" autocomplete="off" placeholder="8–14 цифр"><button class="button button-primary" type="submit">Найти</button></div></form>
     <button class="button button-outline full-width" id="stop-scanner" type="button">Закрыть камеру</button>
   </dialog>
+  <script src="data-backup.js" defer></script>
+  <script src="exercise-library.js" defer></script>
+  <script src="training-assistant.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>
