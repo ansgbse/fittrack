@@ -184,6 +184,7 @@ function normalizeData(source, legacy = false) {
     carbs: Math.max(0, Number(meal.carbs) || 0),
     ingredients: String(meal.ingredients || ''),
     foodCode: meal.foodCode || null,
+    estimated: meal.estimated === true,
     grams: Math.max(0, Number(meal.grams) || 0),
     date: /^\d{4}-\d{2}-\d{2}$/.test(meal.date || '') ? meal.date : today(),
     createdAt: Number(meal.createdAt) || Date.now()
@@ -551,7 +552,7 @@ function renderMeals() {
   $('#meal-today-count').textContent = `${mealsToday.length} ${plural(mealsToday.length, 'приём пищи', 'приёма пищи', 'приёмов пищи')}`;
   const sorted = [...mealsToday].sort((a, b) => b.createdAt - a.createdAt);
   $('#meal-history').innerHTML = sorted.length ? sorted.map(meal =>
-    `<article class="entry-card"><span class="entry-icon">◉</span><div class="entry-content"><strong>${escapeHtml(meal.name)}</strong><span>Б ${nutritionValue(meal.protein, ' г')} · Ж ${nutritionValue(meal.fat, ' г')} · У ${nutritionValue(meal.carbs, ' г')}</span>${meal.ingredients ? `<span>${escapeHtml(meal.ingredients)}</span>` : ''}</div><div class="entry-side"><strong>${nutritionValue(meal.calories, ' ккал')}</strong><span>${new Date(meal.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span><button class="small-action danger-text" data-meal-delete="${escapeHtml(meal.id)}" type="button">Удалить</button></div></article>`
+    `<article class="entry-card"><span class="entry-icon">◉</span><div class="entry-content"><strong>${escapeHtml(meal.name)}</strong>${meal.estimated ? '<span>≈ Приблизительная оценка</span>' : ''}<span>Б ${nutritionValue(meal.protein, ' г')} · Ж ${nutritionValue(meal.fat, ' г')} · У ${nutritionValue(meal.carbs, ' г')}</span>${meal.ingredients ? `<span>${escapeHtml(meal.ingredients)}</span>` : ''}</div><div class="entry-side"><strong>${nutritionValue(meal.calories, ' ккал')}</strong><span>${new Date(meal.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span><button class="small-action danger-text" data-meal-delete="${escapeHtml(meal.id)}" type="button">Удалить</button></div></article>`
   ).join('') : emptyMessage('Сегодня записей пока нет. Добавь первый приём пищи.');
   $('#meal-count').textContent = `${mealsToday.length} ${plural(mealsToday.length, 'запись', 'записи', 'записей')}`;
   $('#progress-meals').textContent = data.meals.length;
@@ -564,7 +565,7 @@ function renderNutritionHistory() {
     (!from || meal.date >= from) && (!to || meal.date <= to)
   ).sort((a,b) => b.createdAt - a.createdAt);
   $('#nutrition-history').innerHTML = filtered.length
-    ? filtered.map(meal => `<article class="entry-card"><span class="entry-icon">◉</span><div class="entry-content"><strong>${escapeHtml(meal.name)}</strong><span>${formatDate(meal.date, true)} · ${nutritionValue(meal.calories, ' ккал')}</span></div></article>`).join('')
+    ? filtered.map(meal => `<article class="entry-card"><span class="entry-icon">◉</span><div class="entry-content"><strong>${escapeHtml(meal.name)}</strong><span>${formatDate(meal.date, true)} · ${meal.estimated ? '≈ ' : ''}${nutritionValue(meal.calories, ' ккал')}</span></div></article>`).join('')
     : emptyMessage('Нет записей питания за выбранный период.');
   const foods = new Map();
   filtered.forEach(meal => foods.set(meal.name, (foods.get(meal.name) || 0) + 1));
@@ -2970,7 +2971,19 @@ function initCardioEvents() {
   });
 }
 
+function saveEstimatedMeals(entries) {
+  const prior=data.meals;
+  data.meals=[...prior,...entries.map(entry=>({
+    ...entry,id:makeId(),ingredients:'',foodCode:null,date:today(),createdAt:Date.now()
+  }))];
+  if (!saveData()) { data.meals=prior; return false; }
+  renderMealsAndProgress();
+  renderNutritionHistory();
+  return true;
+}
+
 function initMealEvents() {
+  window.FitTrackPortionAssistant.mount($('#portion-assistant'),{save:saveEstimatedMeals,notify:showToast});
   $('#nutrition-note-date').value=today();
   $('#nutrition-note-form').addEventListener('submit',event=>{
     event.preventDefault();

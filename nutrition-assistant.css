@@ -1,0 +1,17 @@
+.portion-assistant{margin:0 0 16px}
+.portion-assistant textarea{min-height:64px;font-size:16px}
+.portion-assistant #portion-assistant-status:empty,
+.portion-assistant #portion-assistant-total:empty{display:none}
+.portion-assistant #portion-assistant-status{margin:10px 0}
+.portion-assistant #portion-assistant-total{margin:12px 0;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}
+.portion-review-card{min-width:0;margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:14px}
+.portion-review-card legend{padding:0 5px;color:var(--green)}
+.portion-review-card label{display:block;min-width:0;margin:0 0 7px}
+.portion-review-card label span{display:block;margin-bottom:4px;font-size:12px}
+.portion-review-card input{width:100%;font-size:16px}
+.portion-review-card p{margin:5px 0}
+.portion-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px}
+.portion-row-total{display:block;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.portion-row-total.is-ready{color:var(--green)}
+.portion-assistant #portion-assistant-add{margin-top:5px}
+.portion-assistant #portion-assistant-add:disabled{opacity:.55}

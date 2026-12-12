@@ -1,12 +1,12 @@
-const RELEASE = '5.2.0';
+const RELEASE = '5.2.1';
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = 'fittrack-shell:' + SCOPE.pathname + ':v';
 const CACHE_NAME = CACHE_PREFIX + RELEASE;
 const APP_FILES = [
   './', './index.html', './manifest.json',
-  './styles.css', './workout52.css', './equipment.css', './cardio52.css',
+  './styles.css', './workout52.css', './equipment.css', './cardio52.css', './nutrition-assistant.css',
   './data-backup.js', './exercise-library.js', './training-assistant.js',
-  './equipment.js', './cardio52.js', './app.js', './zxing-browser.min.js',
+  './equipment.js', './cardio52.js', './nutrition-assistant.js', './app.js', './zxing-browser.min.js',
   './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'
 ].map(path => new URL(path, SCOPE).href);
 const SHELL_URLS = new Set(APP_FILES);

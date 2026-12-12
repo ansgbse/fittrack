@@ -15,14 +15,15 @@
   <link rel="stylesheet" href="workout52.css">
   <link rel="stylesheet" href="equipment.css">
   <link rel="stylesheet" href="cardio52.css">
-  <title>FitTrack 5.2 Winter Edition — твой ритм</title>
+  <link rel="stylesheet" href="nutrition-assistant.css">
+  <title>FitTrack 5.2.1 Winter Edition — твой ритм</title>
 </head>
 <body>
   <div id="snowfall" class="snowfall" aria-hidden="true"></div>
   <div class="frost-pattern" aria-hidden="true"></div>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">5.2</span></span></a>
+      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">5.2.1</span></span></a>
       <div class="topbar-actions">
         <button class="settings-button" id="settings-button" type="button" aria-label="Настройки оформления" title="Оформление">⚙</button>
         <button class="avatar" id="profile-button" aria-label="Настройки профиля">FT</button>
@@ -88,6 +89,18 @@
           </div>
           <p class="meal-regularity" id="meal-regularity"></p>
         </div>
+
+        <form id="portion-assistant" class="panel portion-assistant" aria-labelledby="portion-assistant-title" novalidate>
+          <div class="panel-heading"><div><p class="eyebrow">БЕЗ ШТРИХКОДА</p><h2 id="portion-assistant-title">Помощник по КБЖУ</h2></div></div>
+          <label class="field-label" for="portion-assistant-text">Что и сколько ты съел?</label>
+          <textarea id="portion-assistant-text" maxlength="420" rows="2" placeholder="Например, 400 г пельменей и 30 г сметаны" aria-describedby="portion-assistant-hint"></textarea>
+          <p id="portion-assistant-hint" class="api-note">Считает приблизительно по локальному справочнику. Для незнакомого продукта можно ввести данные с упаковки.</p>
+          <button type="submit" class="button button-outline">Рассчитать</button>
+          <p id="portion-assistant-status" class="muted" role="status"></p>
+          <div id="portion-assistant-review"></div>
+          <p id="portion-assistant-total" aria-live="polite"></p>
+          <button id="portion-assistant-add" type="button" class="button button-primary full-width" disabled>Добавить в дневник</button>
+        </form>
 
         <form id="food-search-form" class="panel search-panel">
           <div class="panel-heading"><div><span class="step-number">02</span><h2>Найти продукт</h2></div><span class="muted">Open Food Facts</span></div>
@@ -525,6 +538,7 @@
   <script src="training-assistant.js" defer></script>
   <script src="equipment.js" defer></script>
   <script src="cardio52.js" defer></script>
+  <script src="nutrition-assistant.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>
