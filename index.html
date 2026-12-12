@@ -12,12 +12,12 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
-  <title>FitTrack 4.0 — твой ритм</title>
+  <title>FitTrack 5.0 — твой ритм</title>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">4.0</span></span></a>
+      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">5.0</span></span></a>
       <button class="avatar" id="profile-button" aria-label="Настройки профиля">FT</button>
     </header>
 
@@ -91,6 +91,23 @@
             <div class="timer-adjust"><button class="button button-outline" id="timer-minus" type="button" aria-label="Уменьшить время на 15 секунд">−15</button><button class="button button-outline" id="timer-plus" type="button" aria-label="Увеличить время на 15 секунд">+15</button></div>
             <div class="timer-actions"><button class="button button-outline" id="timer-toggle" type="button">Старт</button><button class="button button-outline" id="timer-skip" type="button">Пропустить</button><button class="button button-outline icon-button" id="timer-reset" type="button" aria-label="Сбросить таймер">↺</button></div>
           </div>
+
+          <section class="panel cardio-panel" aria-labelledby="cardio-title">
+            <div class="panel-heading"><div><span class="step-number">04</span><h2 id="cardio-title">Кардио и бег</h2></div></div>
+            <form id="cardio-form" class="form-panel">
+              <div class="input-grid">
+                <label><span>Тип</span><select name="type"><option>Бег</option><option>Ходьба</option><option>Велосипед</option><option>Беговая дорожка</option><option>Другие кардиоупражнения</option></select></label>
+                <label><span>Дата</span><input name="date" type="date" required></label>
+                <label><span>Продолжительность, сек</span><input name="duration" type="number" min="1" max="86400" required></label>
+                <label><span>Расстояние, км</span><input name="distance" type="number" min="0" max="1000" step="0.01" required></label>
+              </div>
+              <label class="field-label" for="cardio-notes">Заметки</label><textarea id="cardio-notes" name="notes" maxlength="1000" placeholder="Самочувствие, маршрут или другие детали"></textarea>
+              <div class="inline-controls"><button class="button button-primary" type="submit">Сохранить запись</button><button class="button button-outline" id="cardio-clock-toggle" type="button">Запустить секундомер</button></div>
+              <div class="cardio-clock"><strong id="cardio-clock-display">00:00:00</strong><div class="inline-controls"><button class="button button-outline" id="cardio-pause" type="button">Пауза</button><button class="button button-outline" id="cardio-finish" type="button">Завершить</button></div></div>
+            </form>
+            <div id="cardio-history" class="list-stack"></div>
+            <div id="cardio-chart" class="line-chart"></div>
+          </section>
         </div>
 
         <div class="section-heading"><div><p class="eyebrow">ТВОЙ ПУТЬ</p><h2>История тренировок</h2></div><span class="muted" id="history-count">0 записей</span></div>
@@ -138,6 +155,27 @@
         </form>
         <div class="section-heading"><div><p class="eyebrow">ДНЕВНИК</p><h2>Сегодняшние записи</h2></div><span class="muted" id="meal-count">0 записей</span></div>
         <div id="meal-history" class="list-stack"></div>
+
+        <div class="section-heading"><div><p class="eyebrow">ИСТОРИЯ ПИТАНИЯ</p><h2>Календарь приёмов пищи</h2></div></div>
+        <div class="panel nutrition-history-panel">
+          <div class="inline-controls nutrition-history-filters">
+            <label><span>С</span><input id="meal-history-from" type="date"></label>
+            <label><span>По</span><input id="meal-history-to" type="date"></label>
+            <button class="button button-outline" id="meal-history-reset" type="button">Сбросить</button>
+          </div>
+          <div id="meal-calendar" class="meal-calendar"></div>
+          <div id="nutrition-history" class="list-stack"></div>
+          <div class="section-heading compact"><div><h3>Продукты и блюда</h3></div></div>
+          <div id="nutrition-history-foods" class="list-stack"></div>
+        </div>
+        <form id="nutrition-note-form" class="panel form-panel">
+          <div class="panel-heading"><div><span class="step-number">04</span><h2>Самочувствие и восстановление</h2></div></div>
+          <label class="field-label" for="nutrition-note-date">Дата</label><input id="nutrition-note-date" type="date" required>
+          <label class="field-label" for="nutrition-wellbeing">Самочувствие после еды</label><textarea id="nutrition-wellbeing" maxlength="1000" placeholder="Энергия, комфорт, сонливость…"></textarea>
+          <label class="field-label" for="nutrition-recovery">Восстановление</label><textarea id="nutrition-recovery" maxlength="1000" placeholder="Как ты восстанавливаешься и что тебе помогло…"></textarea>
+          <button class="button button-primary full-width" type="submit">Сохранить заметку</button>
+        </form>
+        <div id="nutrition-notes-history" class="list-stack"></div>
       </section>
 
       <section class="page" id="page-library" aria-labelledby="library-title">
@@ -256,6 +294,18 @@
         </div>
       </section>
 
+      <section class="page" id="page-active" aria-labelledby="active-title">
+        <div class="active-workout-header">
+          <div><p class="eyebrow">АКТИВНАЯ ТРЕНИРОВКА</p><h1 id="active-title">Тренировка</h1></div>
+          <div class="active-clock"><strong id="active-duration">00:00:00</strong><span id="active-pause-status">Идёт</span></div>
+        </div>
+        <div class="active-actions"><button class="button button-outline" id="active-pause" type="button">Пауза</button><button class="button button-primary" id="active-finish" type="button">Завершить</button></div>
+        <div id="active-exercise-list" class="exercise-list"></div>
+        <button class="button button-outline full-width" id="active-add-exercise" type="button">＋ Добавить упражнение</button>
+        <label class="field-label active-notes-label" for="active-notes">Заметки тренировки</label><textarea id="active-notes" maxlength="1000" placeholder="Самочувствие и заметки"></textarea>
+        <button class="text-button" id="active-back" type="button">Вернуться к планировщику</button>
+      </section>
+
       <section class="page" id="page-settings" aria-labelledby="settings-title">
         <div class="page-heading"><p class="eyebrow">НАСТРОЙ ПОД СЕБЯ</p><h1 id="settings-title">Настройки</h1><p class="muted">Профиль, цели и резервная копия.</p></div>
         <form id="profile-form" class="panel settings-panel">
@@ -276,7 +326,14 @@
             <label><span>Отдых между подходами, сек</span><input name="restSeconds" type="number" min="5" max="3600" step="5"></label>
             <label><span>Ориентир регулярности питания, приёмов в день</span><input name="dailyMealsGoal" type="number" min="0" max="12" step="1"></label>
             <label><span>Единицы веса</span><select name="unit"><option value="kg">Килограммы (кг)</option><option value="lb">Фунты (фунты)</option></select></label>
-            <label><span>Цвет акцента</span><select name="theme"><option value="green">Неоново-зелёный</option><option value="lime">Салатовый</option><option value="violet">Фиолетовый</option></select></label>
+            <label><span>Предустановленная тема</span><select name="theme">
+              <option value="neon-green">Neon Green</option><option value="ocean-blue">Ocean Blue</option><option value="cyber-purple">Cyber Purple</option><option value="crimson-red">Crimson Red</option><option value="sunset-orange">Sunset Orange</option><option value="ice-cyan">Ice Cyan</option><option value="rose-pink">Rose Pink</option><option value="monochrome">Monochrome</option><option value="amoled-black">AMOLED Black</option><option value="light-mode">Light Mode</option>
+              <option value="green">Неоново-зелёный (старый)</option><option value="lime">Салатовый (старый)</option><option value="violet">Фиолетовый (старый)</option>
+            </select></label>
+            <label><span>Свой акцент RGB / HEX</span><input name="customAccent" type="text" maxlength="7" placeholder="#C4FF35"></label>
+            <label><span>Прозрачность стекла, %</span><input name="glassOpacity" type="range" min="20" max="100" step="1"></label>
+            <label><span>Размытие стекла, px</span><input name="glassBlur" type="range" min="0" max="40" step="1"></label>
+            <label><span>Интенсивность свечения, %</span><input name="glowIntensity" type="range" min="0" max="100" step="1"></label>
           </div>
           <fieldset class="schedule-fieldset"><legend>Дни тренировок</legend><p class="api-note">Это гибкая подсказка, а не обязательное расписание. Дни отдыха можно менять.</p><div class="day-picker">
             <label><input type="checkbox" name="schedule" value="1"><span>Пн</span></label><label><input type="checkbox" name="schedule" value="2"><span>Вт</span></label><label><input type="checkbox" name="schedule" value="3"><span>Ср</span></label><label><input type="checkbox" name="schedule" value="4"><span>Чт</span></label><label><input type="checkbox" name="schedule" value="5"><span>Пт</span></label><label><input type="checkbox" name="schedule" value="6"><span>Сб</span></label><label><input type="checkbox" name="schedule" value="0"><span>Вс</span></label>
@@ -288,6 +345,11 @@
           <div class="reminder-setting"><label><input type="checkbox" name="recoveryReminder"><span>Напоминать о восстановлении</span></label><input name="recoveryReminderTime" type="time" aria-label="Время напоминания о восстановлении"></div>
           <div class="reminder-setting"><label><input type="checkbox" name="showNutritionValues"><span>Показывать числа пищевой ценности</span></label></div>
           <div class="reminder-setting"><label><input type="checkbox" name="soundsEnabled"><span>Звуковой сигнал таймера</span></label></div>
+          <div class="input-grid">
+            <label><span>Сигнал таймера</span><select name="soundChoice"><option value="tone">Чистый тон</option><option value="chime">Колокольчик</option><option value="beep">Короткий пилик</option></select></label>
+            <label><span>Громкость, %</span><input name="soundVolume" type="range" min="0" max="100" step="1"></label>
+          </div>
+          <button class="button button-outline full-width" id="test-timer-sound" type="button">Проверить звук</button>
           <div class="reminder-setting"><label><input type="checkbox" name="animationsEnabled"><span>Анимации интерфейса</span></label></div>
           <p class="api-note">Напоминания срабатывают, пока приложение открыто. Для уведомлений браузер запросит разрешение.</p>
           <button class="button button-primary" type="submit">Сохранить настройки</button>
@@ -324,6 +386,7 @@
   <template id="exercise-template">
     <div class="exercise-card">
       <div class="exercise-top"><input class="exercise-name" aria-label="Название упражнения" maxlength="60" placeholder="Название упражнения" required><button type="button" class="move-exercise-up" aria-label="Переместить упражнение выше">↑</button><button type="button" class="move-exercise-down" aria-label="Переместить упражнение ниже">↓</button><button type="button" class="exercise-history-button">История</button><button type="button" class="copy-previous-sets hidden">Скопировать прошлые</button><button type="button" class="remove-exercise" aria-label="Удалить упражнение">×</button></div>
+      <div class="exercise-photo-controls"><button type="button" class="small-action exercise-photo-add">＋ Фото из галереи / камеры</button><input class="exercise-photo-input" type="file" accept="image/*" capture="environment" multiple hidden><div class="exercise-photo-list"></div></div>
       <label class="field-label">Заметка к упражнению<textarea class="exercise-note" maxlength="300" placeholder="Техника, самочувствие или подсказка"></textarea></label>
       <label class="exercise-rest-setting"><span>Отдых для этого упражнения, сек</span><input class="exercise-rest" type="number" min="5" max="3600" step="5" inputmode="numeric" placeholder="Общий таймер"></label>
       <div class="set-heading"><span>Подходы</span><span>Вес · <b class="unit-label">кг</b></span><span>Повторы</span><span>RPE</span><span>Готово</span><span></span></div>
