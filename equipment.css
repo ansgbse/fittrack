@@ -1,0 +1,54 @@
+/* FitTrack catalogue, keeps the selected Winter/Liquid Glass theme variables. */
+.equipment-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.equipment-search{grid-column:1/-1}
+.equipment-search>span{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+.equipment-toolbar button{min-height:44px}
+.equipment-toolbar input,.equipment-toolbar select,.equipment-dialog input,.equipment-dialog textarea,.equipment-dialog select{font-size:16px}
+.equipment-filter-favorites[aria-pressed=true],.equipment-star[aria-pressed=true]{color:var(--green);border-color:var(--green)}
+.equipment-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px}
+.equipment-grid>.empty-state{grid-column:1/-1}
+.equipment-card{min-width:0;display:grid;grid-template-columns:80px minmax(0,1fr);gap:10px;overflow:hidden;padding:12px;border:1px solid var(--line);border-radius:18px;background:var(--panel);background:linear-gradient(140deg,color-mix(in srgb,var(--panel) 86%,transparent),color-mix(in srgb,var(--panel2) 70%,transparent));box-shadow:inset 0 1px color-mix(in srgb,var(--green) 15%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.equipment-card h3{margin:0;font-size:16px;line-height:1.2;overflow-wrap:anywhere}
+.equipment-card-body{display:grid;align-content:start;gap:6px;min-width:0}
+.equipment-card-body p{margin:0;overflow-wrap:anywhere}
+.equipment-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.equipment-photo{width:80px;height:80px;position:relative;display:grid;place-items:center;overflow:hidden;align-self:start;margin:5px 0 0;padding:0;border:1px solid var(--line);border-radius:13px;background:var(--panel2);color:var(--green);font-size:28px;cursor:pointer}
+.equipment-photo:disabled{cursor:default}
+.equipment-photo img{width:100%;height:100%;object-fit:cover}
+.equipment-photo [hidden]{display:none}
+.equipment-category,.equipment-metric{font-size:11px;color:var(--green)}
+.equipment-metric{color:var(--muted)}
+.equipment-notes{font-style:italic;white-space:pre-line}
+.equipment-description{white-space:pre-line}
+.equipment-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.equipment-card .button{padding-inline:10px}
+.equipment-star.button{min-width:44px;width:44px;font-size:20px;flex-shrink:0}
+.equipment-delete{color:var(--danger,#f6a4ab)}
+.equipment-dialog{max-height:min(90vh,850px);max-height:min(90dvh,850px);overflow:auto;overscroll-behavior:contain}
+.equipment-dialog .input-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0}
+.equipment-dialog label.field-label{margin-top:12px}
+.equipment-photo-editor{display:grid;gap:7px;margin:12px 0}
+.equipment-photo-help{margin:0}
+.equipment-source-actions{display:flex;gap:7px}
+.equipment-source-actions .button{flex:1}
+.equipment-photo-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.equipment-photo-thumb{display:grid;grid-template-columns:1fr;gap:5px}
+.equipment-photo-preview{width:100%;height:105px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel2);color:var(--muted);padding:0}
+.equipment-photo-preview img{width:100%;height:100%;object-fit:cover}
+.equipment-image-actions{display:flex;flex-wrap:wrap;gap:4px}
+.equipment-image-actions .button{flex:1 1 54px;padding-inline:5px}
+#equipment-photo-dialog{inset:0;padding:max(54px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;border-radius:0;background:#03090f;color:#f1f8ff;overscroll-behavior:contain}
+#equipment-photo-dialog[open]{display:grid;grid-template-rows:minmax(0,1fr) 56px}
+#equipment-photo-dialog .dialog-close{position:absolute;top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));height:44px;min-width:44px}
+#equipment-photo-full{height:100%;width:100%;object-fit:contain;touch-action:pinch-zoom}
+.equipment-viewer-controls{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#e0eefd}
+.equipment-viewer-controls .button{min-width:44px}
+.equipment-viewer-controls button:disabled{visibility:hidden}
+.equipment-photo-index{font-variant-numeric:tabular-nums}
+@media(max-width:370px){.equipment-card{grid-template-columns:64px minmax(0,1fr)}.equipment-photo{width:64px;height:64px}.equipment-toolbar button{padding-inline:8px}}
+.equipment-dialog{width:min(92vw,510px);padding:16px;border:1px solid var(--line);border-radius:19px;background:var(--panel);color:var(--text);box-shadow:0 12px 40px #0007}
+.equipment-dialog::backdrop,#equipment-photo-dialog::backdrop{background:#010a15ca}
+.equipment-dialog .dialog-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.equipment-dialog .dialog-close,#equipment-photo-dialog .dialog-close{width:44px;height:44px;min-width:44px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font-size:23px}
+.equipment-dialog select:disabled{opacity:.7}
+.equipment-editor-error{margin:0;padding:8px;color:var(--text);border:1px solid var(--danger,#f6a4ab);border-radius:8px}

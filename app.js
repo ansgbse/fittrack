@@ -46,6 +46,8 @@ const DEFAULT_DATA = () => ({
   restDays: [],
   cardio: [],
   activeWorkout: null,
+  equipment: [],
+  treadmillIntervals: [],
   nutritionNotes: []
 });
 const localDateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -87,6 +89,12 @@ function normalizeExercise(exercise, legacy = false) {
   return {
     id: exercise.id || makeId(),
     name: String(exercise.name || ''),
+    equipmentId: typeof exercise.equipmentId === 'string' ? exercise.equipmentId : '',
+    equipmentName: String(exercise.equipmentName || '').slice(0,100),
+    equipmentPhotoIds: Array.isArray(exercise.equipmentPhotoIds) ? exercise.equipmentPhotoIds.filter(id=>typeof id==='string') : [],
+    exerciseType: ['strength','bodyweight','cardio'].includes(exercise.exerciseType) ? exercise.exerciseType : 'strength',
+    durationSeconds: Math.max(0, Number(exercise.durationSeconds) || 0),
+    distanceKm: Math.max(0, Number(exercise.distanceKm) || 0),
     exerciseId: typeof exercise.exerciseId === 'string' ? exercise.exerciseId : null,
     muscleGroups: Array.isArray(exercise.muscleGroups) ? [...new Set(exercise.muscleGroups.filter(group => typeof group === 'string'))] : [],
     note: String(exercise.note || ''),
@@ -98,6 +106,7 @@ function normalizeExercise(exercise, legacy = false) {
       id: set.id || makeId(),
       weight: Math.max(0, Number(set.weight) || 0),
       reps: Math.max(0, Number(set.reps) || 0),
+      durationSeconds: Math.max(0, Number(set.durationSeconds) || 0),
       rpe: Number.isInteger(Number(set.rpe)) && Number(set.rpe) >= 1 && Number(set.rpe) <= 10
         ? Number(set.rpe)
         : null,
@@ -140,7 +149,7 @@ function normalizeData(source, legacy = false) {
   clean.settings.snowIntensity = Math.max(0, Math.min(100, Number.isFinite(Number(clean.settings.snowIntensity)) ? Number(clean.settings.snowIntensity) : 55));
   clean.settings.decorationsEnabled = clean.settings.decorationsEnabled !== false;
   clean.settings.soundChoice = ['tone','chime','beep'].includes(clean.settings.soundChoice) ? clean.settings.soundChoice : 'tone';
-  clean.settings.soundVolume = Math.max(0, Math.min(100, Number(clean.settings.soundVolume) || 18));
+  clean.settings.soundVolume = Math.max(0, Math.min(100, Number.isFinite(Number(clean.settings.soundVolume)) ? Number(clean.settings.soundVolume) : 18));
   clean.settings.showNutritionValues = clean.settings.showNutritionValues !== false;
   clean.settings.soundsEnabled = Boolean(clean.settings.soundsEnabled);
   clean.settings.animationsEnabled = clean.settings.animationsEnabled !== false;
@@ -160,6 +169,7 @@ function normalizeData(source, legacy = false) {
     durationSeconds: Math.max(0, Number(workout.durationSeconds) || 0),
     notes: String(workout.notes || '').slice(0, 1000),
     wellbeing: normalizeWellbeing(workout.wellbeing),
+    cardio: (Array.isArray(workout.cardio) ? workout.cardio : []).map(item => window.FitTrackCardio.normalizeEntry(item, workout.date)).filter(Boolean),
     exercises: (Array.isArray(workout.exercises) ? workout.exercises : []).map(exercise => {
       const item = exercise || {};
       return normalizeExercise(item, legacy || !Array.isArray(item.sets));
@@ -199,6 +209,26 @@ function normalizeData(source, legacy = false) {
     ? [...new Set(source.exerciseFavorites.filter(id => typeof id === 'string'))]
     : [];
   clean.customExercises = window.FitTrackExerciseLibrary.normalizeCustomList(source.customExercises);
+  const equipmentCategories = ['Силовые тренажёры','Блочные тренажёры','Свободные веса','Беговые дорожки','Велотренажёры','Эллиптические тренажёры','Гребные тренажёры','Другие'];
+  clean.equipment = (Array.isArray(source.equipment) ? source.equipment : []).map(item => ({
+    id: item.id || makeId(),
+    name: String(item.name || '').trim().slice(0, 100),
+    category: equipmentCategories.includes(item.category) ? item.category : 'Другие',
+    muscleGroups: Array.isArray(item.muscleGroups) ? item.muscleGroups.filter(value => typeof value === 'string').slice(0, 20) : [],
+    description: String(item.description || '').slice(0, 1000),
+    metric: ['strength','bodyweight','treadmill','bike','elliptical','rower','cardio'].includes(item.metric) ? item.metric : undefined,
+    notes: String(item.notes || '').slice(0, 1000),
+    measureType: ['weight-reps','reps-duration','cardio'].includes(item.measureType) ? item.measureType : 'weight-reps',
+    photoIds: Array.isArray(item.photoIds) ? item.photoIds.filter(id => typeof id === 'string') : [],
+    favorite: Boolean(item.favorite),
+    createdAt: Number(item.createdAt) || Date.now()
+  })).filter(item => item.name);
+  clean.treadmillIntervals = (Array.isArray(source.treadmillIntervals) ? source.treadmillIntervals : []).map(item => ({
+    id: item.id || makeId(),
+    seconds: Math.max(0, Number(item.seconds) || 0),
+    speed: Math.max(0, Number(item.speed) || 0),
+    incline: Math.max(0, Number(item.incline) || 0)
+  }));
   clean.restDays = Array.isArray(source.restDays)
     ? [...new Set(source.restDays.filter(date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)))]
     : [];
@@ -209,6 +239,14 @@ function normalizeData(source, legacy = false) {
     distanceKm: Math.max(0, Number(item.distanceKm) || 0),
     avgSpeed: Math.max(0, Number(item.avgSpeed) || 0),
     pace: item.pace == null ? '' : String(item.pace).slice(0, 20),
+    incline: Math.max(0, Number(item.incline) || 0),
+    approximate: Boolean(item.approximate),
+    equipmentId: typeof item.equipmentId === 'string' ? item.equipmentId : '',
+    intervals: Array.isArray(item.intervals) ? item.intervals.map(interval => ({
+      seconds: Math.max(0, Number(interval.seconds) || 0),
+      speed: Math.max(0, Number(interval.speed) || 0),
+      incline: Math.max(0, Number(interval.incline) || 0)
+    })) : [],
     notes: String(item.notes || '').slice(0, 1000),
     createdAt: Number(item.createdAt) || Date.now()
   }));
@@ -225,7 +263,9 @@ function normalizeData(source, legacy = false) {
       pausedAt: Number(source.activeWorkout.pausedAt) || 0,
       pausedMilliseconds: Math.max(0, Number(source.activeWorkout.pausedMilliseconds) || 0),
       exercises: (Array.isArray(source.activeWorkout.exercises) ? source.activeWorkout.exercises : []).map(exercise => normalizeExercise(exercise)),
-      notes: String(source.activeWorkout.notes || '').slice(0, 1000)
+      notes: String(source.activeWorkout.notes || '').slice(0, 1000),
+      wellbeing: normalizeWellbeing(source.activeWorkout.wellbeing),
+      cardio: window.FitTrackCardio.normalizeState(source.activeWorkout.cardio)
     } : null;
   return clean;
 }
@@ -264,7 +304,7 @@ function loadData() {
       if (!stored) continue;
       const parsed = JSON.parse(stored);
       if (!validStoredData(parsed)) throw new Error(`Сохранённые данные ${source.key} имеют неверный формат.`);
-      window.FitTrackBackup.create(stored, 'Перед обновлением FitTrack 5.1', true);
+      window.FitTrackBackup.create(stored, 'Перед обновлением FitTrack 5.2', true);
       const migrated = normalizeData(parsed, source.legacy);
       migrated.version = 5;
       const serialized = JSON.stringify(migrated);
@@ -274,11 +314,6 @@ function loadData() {
         localStorage.setItem(LAST_SAVED_KEY, new Date().toISOString());
       } catch (metadataError) {
         console.error('Не удалось обновить дату миграции FitTrack:', metadataError);
-      }
-      try {
-        localStorage.removeItem(source.key);
-      } catch (cleanupError) {
-        console.error('Не удалось удалить старую копию после миграции FitTrack:', cleanupError);
       }
       return migrated;
     }
@@ -307,14 +342,14 @@ function loadData() {
   }
 }
 
-function saveData(allowRecovery = false) {
+function saveData(allowRecovery = false, snapshot = true) {
   if (dataWritesBlocked && !allowRecovery) {
     showToast('Сохранение заблокировано, чтобы не перезаписать повреждённые данные. Импортируй копию или подтверди удаление.');
     return false;
   }
   try {
     const current = getCurrentDataSnapshot();
-    if (current) {
+    if (current && snapshot) {
       try {
         window.FitTrackBackup.create(current, 'Автоматическая локальная копия');
       } catch (error) {
@@ -395,8 +430,10 @@ function showToast(message) {
 }
 
 function showPage(name) {
+  if (name !== 'active' && $('#page-active').classList.contains('active')) updateLiveForm(true);
   $$('.page').forEach(page => page.classList.toggle('active', page.id === `page-${name}`));
-  const navPage = name === 'library' ? 'training' : name === 'assistant' ? 'progress' : name;
+  syncWorkoutChrome();
+  const navPage = ['library','cardio','workout-editor'].includes(name) ? 'training' : name === 'assistant' ? 'progress' : name;
   $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === navPage));
   $('#app-main').focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: motionEnabled() ? 'smooth' : 'instant' });
@@ -466,10 +503,10 @@ function daysAgo(dateString) {
 function renderWorkoutCard(workout) {
   const sets = workout.exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
   const completed = workout.exercises.reduce((total, exercise) => total + exercise.sets.filter(set => set.completed).length, 0);
-  const names = workout.exercises.map(exercise => escapeHtml(exercise.name)).join(', ') || 'Без упражнений';
+  const names = [...workout.exercises, ...(workout.cardio || [])].map(exercise => escapeHtml(exercise.name)).join(', ') || 'Без упражнений';
   return `<article class="entry-card workout-entry">
     <span class="entry-icon">↗</span>
-    <div class="entry-content"><strong>${escapeHtml(workout.name)}</strong><span>${formatDate(workout.date)} · ${workout.exercises.length} упр. · ${completed}/${sets} подходов${workout.durationSeconds ? ` · ${formatDuration(workout.durationSeconds)}` : ''}</span><span class="workout-exercise-names">${names}</span></div>
+    <div class="entry-content"><strong>${escapeHtml(workout.name)}</strong><span>${formatDate(workout.date)} · ${workout.exercises.length} упр. · ${completed}/${sets} подходов${workout.cardio?.length ? ' · кардио: ' + workout.cardio.length : ''}${workout.durationSeconds ? ` · ${formatDuration(workout.durationSeconds)}` : ''}</span><span class="workout-exercise-names">${names}</span></div>
     <div class="entry-actions"><button type="button" class="small-action" data-workout-action="summary" data-id="${escapeHtml(workout.id)}">Итоги</button><button type="button" class="small-action" data-workout-action="edit" data-id="${escapeHtml(workout.id)}">Изменить</button><button type="button" class="small-action" data-workout-action="template" data-id="${escapeHtml(workout.id)}">Шаблон</button><button type="button" class="small-action danger-text" data-workout-action="delete" data-id="${escapeHtml(workout.id)}">Удалить</button></div>
   </article>`;
 }
@@ -573,8 +610,10 @@ function addSetRow(list, set = {}, animate = false, previousSet = null) {
   const fragment = $('#set-template').content.cloneNode(true);
   const row = fragment.querySelector('.set-row');
   row.dataset.setId = set.id || makeId();
-  row.querySelector('.set-weight').value = set.weight === undefined ? '' : formatNumber(fromKg(set.weight)).replace(/\s/g, '').replace(',', '.');
+  row.querySelector('.set-weight').value = set.weight === undefined ? '' : String(Math.round(fromKg(set.weight)*100)/100);
   row.querySelector('.set-reps').value = set.reps || '';
+  row.querySelector('.set-duration').value = set.durationSeconds || '';
+  row.dataset.completedAt = set.completedAt || '';
   row.querySelector('.set-rpe').value = set.rpe || '';
   row.querySelector('.set-complete').checked = Boolean(set.completed);
   const previous = fragment.querySelector('.previous-set-info');
@@ -584,6 +623,16 @@ function addSetRow(list, set = {}, animate = false, previousSet = null) {
   if (animate) fragment.querySelector('.set-swipe').classList.add('set-added');
   list.appendChild(fragment);
   reindexSets(list);
+  syncExerciseType(list.closest('.exercise-card'));
+}
+
+function syncExerciseType(card) {
+  const bw = card.dataset.exerciseType === 'bodyweight';
+  const legacyCardio = card.dataset.exerciseType === 'cardio';
+  const optionalDuration = bw || legacyCardio;
+  for (const node of card.querySelectorAll('.set-weight,.set-rpe,.set-heading-weight,.set-heading-rpe,.exercise-rest-setting,.rpe-note')) node.hidden = optionalDuration;
+  for (const node of card.querySelectorAll('.set-duration,.set-heading-duration')) node.hidden = !optionalDuration;
+  for (const field of card.querySelectorAll('.set-weight,.set-reps,.set-rpe')) field.required = !optionalDuration && !field.matches('.set-rpe');
 }
 
 function addExercise(exercise = null) {
@@ -591,12 +640,23 @@ function addExercise(exercise = null) {
   const card = fragment.querySelector('.exercise-card');
   card.dataset.exerciseId = exercise?.id || makeId();
   card.dataset.catalogId = exercise?.exerciseId || '';
+  card.dataset.exerciseType = exercise?.exerciseType || 'strength';
+  card.dataset.equipmentId = exercise?.equipmentId || '';
+  card.dataset.equipmentName = exercise?.equipmentName || '';
+  card.dataset.equipmentPhotoIds = JSON.stringify(exercise?.equipmentPhotoIds || []);
+  card.dataset.legacyDuration = exercise?.durationSeconds || 0;
+  card.dataset.legacyDistance = exercise?.distanceKm || 0;
+  const type = card.querySelector('.fit52-type-select');
+  type.value = card.dataset.exerciseType;
+  type.closest('label').hidden = Boolean(exercise?.equipmentId || exercise?.exerciseType === 'cardio');
   card.dataset.muscleGroups = Array.isArray(exercise?.muscleGroups) ? exercise.muscleGroups.join(',') : '';
   card.dataset.photoIds=JSON.stringify(Array.isArray(exercise?.photoIds)?exercise.photoIds:[]);
   card.querySelector('.exercise-name').value = exercise?.name || '';
   card.querySelector('.exercise-note').value = exercise?.note || '';
   card.querySelector('.exercise-rest').value = exercise?.restSeconds || '';
   const setList = card.querySelector('.set-list');
+  const unitLabel=card.querySelector('.unit-label');
+  if (unitLabel) unitLabel.textContent=data.settings.unit==='lb'?'фунты':'кг';
   const previous = exercise?.name ? findExerciseHistory(exercise.name, $('#workout-form').dataset.editingId)[0]?.exercise : null;
   const sets = exercise?.sets?.length ? exercise.sets : [{}];
   sets.forEach((set, index) => addSetRow(setList, set, false, previous?.sets[index]));
@@ -606,7 +666,23 @@ function addExercise(exercise = null) {
   if (!exercise) card.classList.add('exercise-added');
   $('#exercise-list').appendChild(fragment);
   updateExerciseCount();
-  renderExercisePhotos(card);
+  syncExerciseType(card);
+  renderExercisePhotos(card).catch(()=>{});
+  if (card.dataset.equipmentId || card.dataset.equipmentName) {
+    const preview=card.querySelector('.fit52-machine-preview');
+    preview.hidden=false;
+    const equipment=data.equipment.find(item=>item.id===card.dataset.equipmentId);
+    preview.querySelector('span').textContent=card.dataset.equipmentName || equipment?.name || 'Тренажёр';
+    const img=preview.querySelector('img');
+    const id=exercise?.equipmentPhotoIds?.[0] || equipment?.photoIds?.[0];
+    if (id) getPhoto(id).then(blob=>{
+      if (!blob || !img.isConnected) return;
+      const url=URL.createObjectURL(blob);
+      img.addEventListener('load',()=>URL.revokeObjectURL(url),{once:true});
+      img.addEventListener('error',()=>URL.revokeObjectURL(url),{once:true});
+      img.src=url; img.hidden=false;
+    }).catch(()=>{});
+  }
   if (!exercise) card.querySelector('.exercise-name').focus();
 }
 
@@ -616,12 +692,18 @@ function updateExerciseCount() {
 }
 
 function readFormExercises() {
-  return $$('.exercise-card').map(card => {
+  return [...$('#exercise-list').querySelectorAll('.exercise-card')].map(card => {
     const name = card.querySelector('.exercise-name').value.trim();
     const match = window.FitTrackExerciseLibrary.findByName(name, data.customExercises);
     return {
       id: card.dataset.exerciseId || makeId(),
       exerciseId: card.dataset.catalogId || match?.id || null,
+      equipmentId: card.dataset.equipmentId || '',
+      equipmentName: card.dataset.equipmentName || '',
+      equipmentPhotoIds: JSON.parse(card.dataset.equipmentPhotoIds || '[]'),
+      exerciseType: card.dataset.exerciseType || 'strength',
+      durationSeconds: Number(card.dataset.legacyDuration) || 0,
+      distanceKm: Number(card.dataset.legacyDistance) || 0,
       name,
       muscleGroups: card.dataset.muscleGroups
         ? card.dataset.muscleGroups.split(',')
@@ -633,9 +715,10 @@ function readFormExercises() {
         id: row.dataset.setId || makeId(),
         weight: Math.max(0, toKg(Number(row.querySelector('.set-weight').value) || 0)),
         reps: Math.max(0, Number(row.querySelector('.set-reps').value) || 0),
+        durationSeconds: Math.max(0, Number(row.querySelector('.set-duration').value) || 0),
         rpe: row.querySelector('.set-rpe').value ? Number(row.querySelector('.set-rpe').value) : null,
         completed: row.querySelector('.set-complete').checked,
-        completedAt: row.querySelector('.set-complete').checked ? new Date().toISOString() : null
+        completedAt: row.querySelector('.set-complete').checked ? row.dataset.completedAt || null : null
       }))
     };
   });
@@ -648,17 +731,17 @@ function resetWorkoutForm() {
   $('#workout-form').dataset.editingTemplateId = '';
   activeWorkoutStartedAt = 0;
   $('#workout-started-status').textContent = 'Время не запущено';
-  $('#begin-workout').disabled = false;
   $('#workout-form-title').textContent = 'Новая тренировка';
   $('#save-workout').innerHTML = 'Сохранить тренировку <span>↗</span>';
   $('#save-workout').disabled = false;
   $('#save-template').textContent = 'Сохранить шаблон';
   $('#cancel-workout-edit').classList.add('hidden');
-  $('#cancel-workout-edit').classList.add('hidden');
+  $('#cancel-workout-edit').textContent = 'Отменить редактирование';
   updateExerciseCount();
 }
 
 function editWorkout(workout) {
+  detachLiveForm();
   $('#workout-form').reset();
   $('#workout-form').dataset.editingId = workout.id;
   $('#workout-form').dataset.editingTemplateId = '';
@@ -667,7 +750,6 @@ function editWorkout(workout) {
   $('#workout-started-status').textContent = workout.startedAt
     ? `Начало: ${new Date(activeWorkoutStartedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
     : 'Время прошлой тренировки не записано';
-  $('#begin-workout').disabled = true;
   $('#save-workout').disabled = false;
   $('#save-template').textContent = 'Сохранить шаблон';
   fillWellbeing(workout.wellbeing);
@@ -677,7 +759,7 @@ function editWorkout(workout) {
   $('#workout-form-title').textContent = 'Изменить тренировку';
   $('#save-workout').textContent = 'Сохранить изменения';
   $('#cancel-workout-edit').classList.remove('hidden');
-  showPage('training');
+  showPage('workout-editor');
   $('#workout-form').scrollIntoView({ behavior: motionEnabled() ? 'smooth' : 'auto', block: 'start' });
 }
 
@@ -723,13 +805,6 @@ function copyPreviousSets(card) {
     completed: false
   }, false, set));
   updatePreviousSetPreviews(card);
-}
-
-function startWorkout() {
-  if (activeWorkoutStartedAt) return;
-  activeWorkoutStartedAt = Date.now();
-  $('#workout-started-status').textContent = `Начато в ${new Date(activeWorkoutStartedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
-  $('#begin-workout').disabled = true;
 }
 
 function readFormWellbeing() {
@@ -786,7 +861,9 @@ function showWorkoutResults(workout) {
   const exerciseSummary = workout.exercises.map(exercise => {
     const completed = exercise.sets.filter(set => set.completed);
     const sets = completed.length
-      ? completed.map(set => `${weightLabel(set.weight)} × ${set.reps}${set.rpe ? ` · RPE ${set.rpe}` : ''}`).join(' · ')
+      ? completed.map(set => exercise.exerciseType === 'bodyweight'
+        ? [set.reps ? `${set.reps} повт.` : '', set.durationSeconds ? formatDuration(set.durationSeconds) : ''].filter(Boolean).join(' · ')
+        : `${weightLabel(set.weight)} × ${set.reps}${set.rpe ? ` · RPE ${set.rpe}` : ''}`).join(' · ')
       : 'Нет отмеченных подходов';
     return `<div class="results-exercise"><strong>${escapeHtml(exercise.name)}</strong><span>${sets}</span></div>`;
   }).join('');
@@ -798,6 +875,7 @@ function showWorkoutResults(workout) {
       <div class="results-summary-item"><span>Выполненные подходы</span><strong>${completedSets.length}</strong></div>
       <div class="results-summary-item"><span>Средний RPE</span><strong>${averageRpe}</strong></div>
     </div>${exerciseSummary}
+    ${(workout.cardio || []).map(item => `<div class="results-exercise"><strong>${escapeHtml(item.name)}</strong><span>Кардио · ${formatDuration(item.durationMs/1000)}${item.distanceKm != null ? ` · ${item.distanceSource === 'estimated' ? '≈ ' : ''}${formatNumber(item.distanceKm)} км` : ''}</span>${item.notes ? '<small>' + escapeHtml(item.notes) + '</small>' : ''}</div>`).join('')}
     <p class="results-note"><strong>Мышцы:</strong> ${muscleGroups.length ? muscleGroups.map(id => escapeHtml(window.FitTrackExerciseLibrary.muscles[id] || id)).join(', ') : 'Не определены'}</p>
     ${wellbeingSummary.length ? `<p class="results-note"><strong>Самочувствие:</strong> ${wellbeingSummary.map(escapeHtml).join(' · ')}</p>` : ''}
     ${workout.notes ? `<p class="results-note"><strong>Заметки:</strong> ${escapeHtml(workout.notes)}</p>` : ''}`;
@@ -918,15 +996,14 @@ function saveTemplate(exercises = readFormExercises(), suggestedName = '') {
       sets: exercise.sets.map(set => ({ ...set, id: makeId(), completed: false, completedAt: null }))
     }))
   };
-  if (editing) data.templates[data.templates.indexOf(editing)] = template;
-  else data.templates.push(template);
-  if (!saveData()) return;
+  const previous=data.templates;
+  data.templates=editing ? previous.map(item=>item===editing ? template : item) : [...previous,template];
+  if (!saveData()) { data.templates=previous; return; }
   form.dataset.editingTemplateId = '';
   if (editing) {
     $('#workout-form-title').textContent = 'Новая тренировка';
-    $('#save-workout').disabled = false;
-    $('#begin-workout').disabled = false;
-    $('#workout-started-status').textContent = 'Время не запущено';
+    $('#save-workout').disabled = true;
+    $('#workout-started-status').textContent = 'Редактор шаблонов';
   }
   $('#save-template').textContent = 'Сохранить шаблон';
   refreshTemplateSelect();
@@ -935,8 +1012,8 @@ function saveTemplate(exercises = readFormExercises(), suggestedName = '') {
 }
 
 function loadTemplateIntoForm(template, editing = false) {
-  const hasInput = $('#workout-name').value.trim() || $$('.exercise-card').length;
-  if (hasInput && !window.confirm('Заменить текущую форму шаблоном?')) return false;
+  if (!editing) return startActiveWorkout(template);
+  detachLiveForm();
   const form = $('#workout-form');
   form.reset();
   form.dataset.editingId = '';
@@ -945,7 +1022,6 @@ function loadTemplateIntoForm(template, editing = false) {
   form.dataset.editingTemplateId = editing ? template.id : '';
   activeWorkoutStartedAt = 0;
   $('#workout-started-status').textContent = editing ? 'Редактируется шаблон' : 'Время не запущено';
-  $('#begin-workout').disabled = editing;
   $('#save-workout').disabled = editing;
   $('#save-template').textContent = editing ? 'Сохранить изменения шаблона' : 'Сохранить шаблон';
   $('#workout-form-title').textContent = editing ? 'Изменить шаблон' : 'Новая тренировка';
@@ -957,18 +1033,20 @@ function loadTemplateIntoForm(template, editing = false) {
     sets: exercise.sets.map(set => ({ ...set, id: makeId(), completed: false, completedAt: null }))
   }));
   updateExerciseCount();
-  if (!editing) startWorkout();
-  showPage('training');
+  showPage('workout-editor');
   return true;
 }
 
 function applyTemplate() {
   const template = data.templates.find(item => item.id === $('#template-select').value);
-  if (!template) {
-    showToast('Сначала выбери шаблон.');
-    return;
+  if (!template) { showToast('Сначала выбери шаблон.'); return; }
+  if (liveForm) { startActiveWorkout(template); return; }
+  if (!confirm('Добавить упражнения из шаблона в открытую форму? Уже введённые данные останутся.')) return;
+  for (const exercise of template.exercises) {
+    addExercise({...exercise,id:makeId(),sets:exercise.sets.map(set=>({
+      ...set,id:makeId(),completed:false,completedAt:null,rpe:null
+    }))});
   }
-  loadTemplateIntoForm(template);
 }
 
 function renderTemplates() {
@@ -1075,45 +1153,71 @@ function setTimerReady(status = 'Таймер готов') {
   renderTimer();
 }
 
+let restAnnouncementTimeout;
+function showRestComplete() {
+  const visual = $('#fit52-rest-announcement');
+  visual.classList.remove('hidden');
+  clearTimeout(restAnnouncementTimeout);
+  restAnnouncementTimeout=setTimeout(()=>visual.classList.add('hidden'),12000);
+}
+
 function finishTimer() {
   setTimerReady('Отдых завершён · таймер готов');
+  showRestComplete();
   showToast('Пора к следующему подходу.');
-  if (data.settings.soundsEnabled) playTimerSignal();
+  if (data.settings.soundsEnabled && !document.hidden) playTimerSignal();
   if (document.hidden) sendNotification('FitTrack', 'Время отдыха завершено. Можно продолжать тренировку.');
 }
 
-async function playTimerSignal() {
+function requestAudioResume() {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass) {
-    showToast('Звуковой сигнал не поддерживается этим браузером.');
-    return;
-  }
+  if (!AudioContextClass) return Promise.resolve(null);
   try {
     if (!timerAudioContext || timerAudioContext.state === 'closed') timerAudioContext = new AudioContextClass();
-    if (timerAudioContext.state === 'suspended') await timerAudioContext.resume();
+    const context = timerAudioContext;
+    if (context.state === 'running') return Promise.resolve(context);
+    // Call resume synchronously inside a click/tap; Safari can also report interrupted.
+    let timeout;
+    return Promise.race([
+      Promise.resolve(context.resume()).then(()=>context.state === 'running' ? context : null).catch(()=>null),
+      new Promise(resolve=>{timeout=setTimeout(()=>resolve(null),750);})
+    ]).finally(()=>clearTimeout(timeout));
+  } catch { return Promise.resolve(null); }
+}
+
+async function playTimerSignal(test = false) {
+  const context = await requestAudioResume();
+  if (!context) {
+    if (test) showToast('Safari не разрешил звук. Оставь приложение открытым и нажми «Проверить звук» ещё раз.');
+    return false;
+  }
+  try {
     const choice = data.settings.soundChoice || 'tone';
-    const volume = Math.max(0, Math.min(1, (data.settings.soundVolume ?? 18) / 100)) * 0.22;
-    if (!volume) return;
-    const patterns = choice === 'chime'
-      ? [659.25, 783.99]
-      : choice === 'beep' ? [880] : [880, 660];
-    patterns.forEach((frequency, index) => {
-      const oscillator = timerAudioContext.createOscillator();
-      const gain = timerAudioContext.createGain();
-      oscillator.type = choice === 'chime' ? 'sine' : 'triangle';
-      oscillator.frequency.value = frequency;
-      const start = timerAudioContext.currentTime + index * 0.18;
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(volume, start + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + (choice === 'chime' ? 0.38 : 0.16));
-      oscillator.connect(gain);
-      gain.connect(timerAudioContext.destination);
-      oscillator.start(start);
-      oscillator.stop(start + (choice === 'chime' ? 0.4 : 0.18));
+    const volume = Math.max(0, Math.min(1, (data.settings.soundVolume ?? 18) / 100)) * 0.3;
+    if (!volume) {
+      if (test) showToast('Громкость FitTrack установлена на 0%.');
+      return false;
+    }
+    const patterns = choice === 'chime' ? [659.25, 783.99] : choice === 'beep' ? [880] : [880, 660];
+    const startTime = context.currentTime + 0.025;
+    patterns.forEach((frequency,index) => {
+      const oscillator=context.createOscillator(), gain=context.createGain();
+      oscillator.type=choice === 'chime' ? 'sine' : 'triangle';
+      oscillator.frequency.value=frequency;
+      const start=startTime+index*0.19;
+      gain.gain.setValueAtTime(0.0001,start);
+      gain.gain.exponentialRampToValueAtTime(volume,start+0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001,start+0.17);
+      oscillator.connect(gain); gain.connect(context.destination);
+      oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};
+      oscillator.start(start); oscillator.stop(start+0.19);
     });
+    if (test) showToast('Тестовый сигнал отправлен. Если его не слышно, проверь громкость iPhone.');
+    return true;
   } catch (error) {
-    console.error('Не удалось воспроизвести сигнал таймера:', error);
-    showToast('Не удалось воспроизвести звуковой сигнал.');
+    console.error('Не удалось воспроизвести сигнал таймера:',error);
+    if (test) showToast('Не удалось воспроизвести звуковой сигнал.');
+    return false;
   }
 }
 
@@ -1127,6 +1231,8 @@ function saveTimerState() {
 }
 
 function startTimer(seconds, status = 'Идёт отдых') {
+  if (data.settings.soundsEnabled) requestAudioResume();
+  $('#fit52-rest-announcement').classList.add('hidden');
   window.clearInterval(timerInterval);
   timerRemaining = Math.max(0, Math.min(3600, Math.ceil(seconds)));
   if (!timerRemaining) {
@@ -1202,14 +1308,7 @@ function getCardioElapsedSeconds() {
 }
 
 function renderCardio() {
-  const all = [...(data.cardio || [])].sort((a,b)=>b.createdAt-a.createdAt);
-  $('#cardio-history').innerHTML = all.length ? all.slice(0,30).map(item=>{
-    const pace = item.distanceKm > 0 ? `${Math.floor((item.durationSeconds/60)/item.distanceKm)}:${String(Math.round(((item.durationSeconds/60)/item.distanceKm%1)*60)).padStart(2,'0')} /км` : '';
-    return `<article class="entry-card"><span class="entry-icon">↗</span><div class="entry-content"><strong>${escapeHtml(item.name)} · ${escapeHtml(item.type)}</strong><span>${formatDate(item.date,true)} · ${formatDuration(item.durationSeconds)} · ${formatNumber(item.distanceKm)} км${pace?` · ${pace}`:''}</span>${item.notes?`<span>${escapeHtml(item.notes)}</span>`:''}</div></article>`;
-  }).join('') : emptyMessage('Кардиотренировок пока нет.');
-  const withDistance = all.filter(item=>item.distanceKm>0).slice(0,10).reverse();
-  const max = Math.max(1,...withDistance.map(item=>item.distanceKm));
-  $('#cardio-chart').innerHTML = withDistance.length ? withDistance.map(item=>`<div class="cardio-chart-row"><span>${formatDate(item.date)}</span><i style="width:${Math.max(8,item.distanceKm/max*80)}%"></i><strong>${formatNumber(item.distanceKm)} км</strong></div>`).join('') : '';
+  window.FitTrackCardio.renderHistory($('#fit52-cardio-history'),data.workouts,data.cardio);
 }
 
 function formatClock(seconds) {
@@ -1245,58 +1344,230 @@ function finishCardioClock() {
   showToast(seconds ? `Секундомер остановлен: ${formatClock(seconds)}. Введи расстояние и сохраните запись.` : 'Секундомер не был запущен.');
 }
 
-let activeWorkoutInterval=null;
-function activeElapsedSeconds() {
-  const state=data.activeWorkout; if(!state) return 0;
-  const end=state.pausedAt||Date.now();
-  return Math.max(0,Math.floor((end-state.startedAt-state.pausedMilliseconds)/1000));
+let activeWorkoutInterval = null;
+let draftSaveTimeout = null;
+let draftDirty = false;
+let liveForm = false;
+let cardioController = null;
+let equipmentController = null;
+let libraryReturn = 'training';
+let activeReturn = 'training';
+
+function activeElapsedSeconds(now = Date.now()) {
+  const state = data.activeWorkout;
+  if (!state) return 0;
+  return Math.max(0, Math.floor(((state.pausedAt || now) - state.startedAt - state.pausedMilliseconds) / 1000));
 }
-function saveActiveWorkout() {
-  if(data.activeWorkout) saveData();
+
+function syncWorkoutChrome() {
+  const state = data.activeWorkout;
+  const open = $('#page-active').classList.contains('active');
+  document.body.classList.toggle('fit52-live', open && Boolean(state));
+  document.body.classList.toggle('fit52-has-draft', Boolean(state));
+  $('#floating-active-workout').classList.toggle('hidden', !state || open);
+  const title = state?.name.trim() || 'Активная тренировка';
+  $('#active-title').textContent = title;
+  $('#active-pause-status').textContent = state?.pausedAt ? 'На паузе' : 'Идёт';
+  $('#active-pause').textContent = state?.pausedAt ? 'Продолжить' : 'Пауза';
+  const display = formatClock(activeElapsedSeconds());
+  $('#active-duration').textContent = display;
+  $('#floating-active-duration').textContent = display;
+  $('#floating-active-workout').querySelector('span:nth-child(2)').textContent = state?.pausedAt ? 'Пауза · вернуться' : 'Активная тренировка';
+  for (const selector of ['#home-start-workout','#training-start-workout']) {
+    $(selector).textContent = state ? 'Продолжить тренировку' : 'Начать тренировку';
+  }
+  const station = open ? $('#fit52-rest-active') : $('#rest-timer-home');
+  const rest = $('#rest-timer');
+  if (rest.parentElement !== station) station.prepend(rest);
 }
+
+function saveActiveWorkout(immediate = false) {
+  if (!data.activeWorkout) return false;
+  draftDirty = true;
+  clearTimeout(draftSaveTimeout);
+  if (!immediate) {
+    draftSaveTimeout = setTimeout(() => saveActiveWorkout(true), 250);
+    return true;
+  }
+  draftSaveTimeout = null;
+  if (saveData(false, false)) { draftDirty = false; return true; }
+  return false;
+}
+
+function readLiveForm() {
+  if (!liveForm || !data.activeWorkout) return;
+  data.activeWorkout.name = $('#workout-name').value;
+  data.activeWorkout.notes = $('#workout-notes').value;
+  data.activeWorkout.wellbeing = readFormWellbeing();
+  data.activeWorkout.exercises = readFormExercises();
+}
+
+function updateLiveForm(immediate = false) {
+  if (!liveForm || !data.activeWorkout) return;
+  readLiveForm();
+  saveActiveWorkout(immediate);
+}
+
+function detachLiveForm() {
+  if (liveForm) updateLiveForm(true);
+  liveForm = false;
+  $('#fit52-editor-form').append($('#workout-form'));
+}
+
 function renderActiveWorkout() {
-  const state=data.activeWorkout; if(!state){showPage('training');return;}
-  $('#active-title').textContent=state.name;
-  $('#active-notes').value=state.notes||'';
-  $('#active-pause-status').textContent=state.pausedAt?'На паузе':'Идёт';
-  $('#active-pause').textContent=state.pausedAt?'Продолжить':'Пауза';
-  $('#active-duration').textContent=formatClock(activeElapsedSeconds());
-  $('#active-exercise-list').innerHTML=state.exercises.map((exercise,ei)=>{
-    const sets=exercise.sets.map((set,si)=>{
-      const previous=findExerciseHistory(exercise.name, '')[0]?.exercise?.sets[si];
-      return `<div class="active-set-grid" data-set-index="${si}"><span>${String(si+1).padStart(2,'0')}</span><input class="active-set-weight" type="number" min="0" step="0.5" value="${set.weight?formatNumber(fromKg(set.weight)).replace(',','.'):''}" placeholder="Вес">${previous?`<small>Пред.: ${weightLabel(previous.weight)} × ${previous.reps}</small>`:''}<input class="active-set-reps" type="number" min="0" step="1" value="${set.reps||''}" placeholder="Повторы"><label><input class="active-set-complete" type="checkbox"${set.completed?' checked':''}></label><button class="remove-set active-remove-set" type="button" aria-label="Удалить подход">×</button></div>`;
-    }).join('');
-    return `<article class="exercise-card" data-exercise-index="${ei}"><div class="exercise-top"><input class="active-exercise-name" value="${escapeHtml(exercise.name)}" aria-label="Название упражнения"><button type="button" class="move-exercise-up">↑</button><button type="button" class="move-exercise-down">↓</button><button type="button" class="remove-exercise active-remove-exercise">×</button></div><textarea class="active-exercise-note" maxlength="300" placeholder="Заметка к упражнению">${escapeHtml(exercise.note||'')}</textarea><div class="set-list">${sets}</div><button type="button" class="text-button active-add-set">＋ Добавить подход</button></article>`;
-  }).join('')||emptyMessage('Добавь первое упражнение.');
+  const state = data.activeWorkout;
+  if (!state) return;
+  if (!liveForm) {
+    const form = $('#workout-form');
+    if ($('#page-workout-editor').classList.contains('active')
+      && (form.dataset.editingId || form.dataset.editingTemplateId || $('#exercise-list').children.length)
+      && !confirm('Закрыть редактор без сохранения и вернуться к активной тренировке?')) return false;
+    resetWorkoutForm();
+    liveForm = true;
+    $('#fit52-live-form').append(form);
+    $('#workout-form-title').textContent = 'Упражнения и заметки';
+    $('#workout-started-status').textContent = '';
+    $('#workout-name').value = state.name;
+    $('#workout-notes').value = state.notes || '';
+    fillWellbeing(state.wellbeing);
+    state.exercises.forEach(addExercise);
+    refreshTemplateSelect();
+  }
+  cardioController?.render();
+  syncWorkoutChrome();
+  return true;
 }
-function startActiveWorkout() {
-  if(data.activeWorkout && data.activeWorkout.id) {renderActiveWorkout();showPage('active');return;}
-  const name=$('#workout-name').value.trim()||'Активная тренировка';
-  data.activeWorkout={id:makeId(),name,startedAt:Date.now(),pausedAt:0,pausedMilliseconds:0,exercises:readFormExercises(),notes:''};
-  saveActiveWorkout();
-  renderActiveWorkout();showPage('active');
-  clearInterval(activeWorkoutInterval);
-  activeWorkoutInterval=setInterval(()=>{if(data.activeWorkout)$('#active-duration').textContent=formatClock(activeElapsedSeconds());},1000);
+
+function startActiveWorkout(template = null) {
+  const state = data.activeWorkout;
+  if (state && template) {
+    if (!confirm('Добавить упражнения из шаблона к текущей тренировке, не удаляя её записи?')) return false;
+  }
+  const fresh = template?.exercises.map(exercise => ({
+    ...exercise, id:makeId(),
+    sets:exercise.sets.map(set => ({ ...set, id:makeId(), completed:false, completedAt:null, rpe:null }))
+  })) || [];
+  if (!state) {
+    data.activeWorkout = {
+      id: makeId(), name: template?.name || 'Тренировка', startedAt:Date.now(), pausedAt:0, pausedMilliseconds:0,
+      exercises:fresh, notes:'', wellbeing:normalizeWellbeing({}), cardio:{ entries:[], live:null }
+    };
+    if (!saveData()) { data.activeWorkout = null; return false; }
+  }
+  if (!renderActiveWorkout()) return false;
+  if (state && fresh.length) {
+    fresh.forEach(addExercise);
+    updateLiveForm(true);
+  }
+  showPage('active');
+  restoreActiveWorkout();
+  return true;
 }
+
 function toggleActivePause() {
-  const state=data.activeWorkout;if(!state)return;
-  if(state.pausedAt){state.pausedMilliseconds+=Date.now()-state.pausedAt;state.pausedAt=0;}
-  else state.pausedAt=Date.now();
-  saveActiveWorkout();renderActiveWorkout();
+  const state = data.activeWorkout;
+  if (!state) return;
+  const now = Date.now();
+  if (state.pausedAt) {
+    state.pausedMilliseconds += Math.max(0, now - state.pausedAt);
+    state.pausedAt = 0;
+  } else {
+    state.pausedAt = now;
+    cardioController?.pauseLive?.();
+  }
+  updateLiveForm(true);
+  syncWorkoutChrome();
 }
+
 function finishActiveWorkout() {
-  const state=data.activeWorkout;if(!state)return;
-  if(!state.exercises.length){showToast('Добавь хотя бы одно упражнение.');return;}
-  const effectivePaused=state.pausedMilliseconds+(state.pausedAt?Date.now()-state.pausedAt:0);
-  const workout={id:makeId(),name:state.name,date:today(),createdAt:Date.now(),startedAt:state.startedAt,finishedAt:Date.now(),durationSeconds:Math.max(0,Math.floor((Date.now()-state.startedAt-effectivePaused)/1000)),notes:state.notes,wellbeing:normalizeWellbeing({}),exercises:state.exercises};
-  data.workouts.push(workout);data.activeWorkout=null;saveData();clearInterval(activeWorkoutInterval);resetWorkoutForm();renderAll();showPage('training');showWorkoutResults(workout);showToast('Тренировка завершена.');
+  const state = data.activeWorkout;
+  if (!state) return;
+  readLiveForm();
+  const exercises = state.exercises.filter(exercise => exercise.name);
+  if (state.exercises.some(exercise => !exercise.name)) {
+    showToast('Укажи название пустого упражнения или удали его.');
+    $('#exercise-list .exercise-name:invalid')?.focus();
+    return;
+  }
+  if (exercises.some(exercise => exercise.sets.some(set =>
+    set.completed && (set.reps < 1 && !(exercise.exerciseType === 'bodyweight' && set.durationSeconds > 0))))) {
+    showToast('Укажи повторы или время у отмеченных подходов.');
+    return;
+  }
+  if (state.cardio?.live && !cardioController?.finishLive()) return;
+  const cardio = state.cardio?.entries || [];
+  if (!exercises.length && !cardio.length) { showToast('Добавь упражнение или запиши кардио.'); return; }
+  const now = Date.now();
+  const workout = {
+    id: data.workouts.some(item=>item.id===state.id) ? makeId() : state.id, name: state.name.trim() || 'Тренировка', date: localDateKey(new Date(state.startedAt)),
+    createdAt:now, startedAt:state.startedAt, finishedAt:now, durationSeconds:activeElapsedSeconds(now),
+    notes:state.notes, wellbeing:state.wellbeing, exercises, cardio
+  };
+  const old = data.workouts;
+  data.workouts = [...old, workout];
+  data.activeWorkout = null;
+  if (!saveData()) { data.workouts = old; data.activeWorkout = state; return; }
+  clearTimeout(draftSaveTimeout); draftDirty = false;
+  detachLiveForm(); resetWorkoutForm();
+  cardioController?.render();
+  restoreActiveWorkout(); renderAll(); showPage('training');
+  showWorkoutResults(workout);
 }
+
+function discardActiveWorkout() {
+  const current = data.activeWorkout;
+  if (!current || !confirm('Удалить незавершённую тренировку? Сохранённая история не изменится.')) return;
+  data.activeWorkout = null;
+  if (!saveData()) { data.activeWorkout = current; return; }
+  clearTimeout(draftSaveTimeout); draftDirty = false;
+  detachLiveForm(); resetWorkoutForm(); cardioController?.render(); restoreActiveWorkout(); showPage('training');
+}
+
 function restoreActiveWorkout() {
-  if(!data.activeWorkout)return;
-  setTimeout(()=>{if(window.confirm(`Продолжить незавершённую тренировку «${data.activeWorkout.name}»?`)){renderActiveWorkout();showPage('active');clearInterval(activeWorkoutInterval);activeWorkoutInterval=setInterval(()=>{if(data.activeWorkout)$('#active-duration').textContent=formatClock(activeElapsedSeconds());},1000);}else{data.activeWorkout=null;saveData();}},300);
+  clearInterval(activeWorkoutInterval);
+  activeWorkoutInterval = data.activeWorkout ? setInterval(syncWorkoutChrome, 1000) : null;
+  syncWorkoutChrome();
+}
+
+function useEquipment(item) {
+  if (!data.activeWorkout) {
+    showToast('Сначала нажми «Начать тренировку», затем выбери тренажёр.');
+    return;
+  }
+  if (!renderActiveWorkout()) return;
+  if (['strength','bodyweight'].includes(item.metric)) {
+    addExercise({
+      name:item.name.slice(0,100), equipmentId:item.id, equipmentName:item.name,
+      equipmentPhotoIds:item.photoIds || [], muscleGroups:item.muscleGroups || [],
+      exerciseType:item.metric, sets:[{}]
+    });
+    updateLiveForm(true);
+    $('#exercise-list').lastElementChild?.scrollIntoView({block:'center'});
+  } else {
+    cardioController.addEquipment(item);
+  }
+  showPage('active');
+  if (!['strength','bodyweight'].includes(item.metric)) $('#fit52-active-cardio').scrollIntoView({block:'start'});
+}
+
+function renderEquipmentPicker() {
+  const term = $('#active-equipment-search').value.trim().toLocaleLowerCase('ru-RU');
+  const items = (window.FitTrackEquipment.list() || []).filter(item =>
+    [item.name,item.category,(item.muscleGroups || []).join(' ')].join(' ').toLocaleLowerCase('ru-RU').includes(term));
+  const list = $('#active-equipment-list');
+  list.replaceChildren();
+  if (!items.length) { list.innerHTML = emptyMessage('Нет подходящих тренажёров. Можно добавить свой в каталоге.'); return; }
+  for (const item of items) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'button button-outline';
+    button.textContent = item.favorite ? '★ ' + item.name : item.name;
+    button.addEventListener('click', () => { $('#active-equipment-dialog').close(); useEquipment(item); });
+    list.append(button);
+  }
 }
 
 function restoreTimer() {
+  clearInterval(timerInterval); timerInterval=null; timerDeadline=0;
   const saved = data.timerState;
   if (!saved) {
     timerRemaining = data.settings.restSeconds;
@@ -1308,6 +1579,7 @@ function restoreTimer() {
     : saved.remainingSeconds;
   if (!timerRemaining) {
     setTimerReady('Отдых завершён · таймер готов');
+    if (saved.running) showRestComplete();
     return;
   }
   if (saved.running) {
@@ -2057,12 +2329,19 @@ function handleLibraryAction(event) {
     return;
   }
   if (button.dataset.exerciseAction === 'add') {
-    showPage('training');
+    if (!data.activeWorkout && libraryReturn !== 'workout-editor') {
+      showToast('Сначала нажми «Начать тренировку», затем выбери упражнение.');
+      return;
+    }
+    if (libraryReturn !== 'workout-editor' || liveForm) {
+      renderActiveWorkout(); showPage('active');
+    } else showPage('workout-editor');
     addExercise({
       exerciseId: item.id,
       muscleGroups: [...item.primaryMuscles, ...item.secondaryMuscles],
       name: item.nameRu
     });
+    updateLiveForm();
     $('#exercise-list').lastElementChild?.scrollIntoView({ behavior: motionEnabled() ? 'smooth' : 'auto', block: 'center' });
   }
 }
@@ -2173,58 +2452,73 @@ function renderAll() {
   renderBackupHistory();
   renderExerciseLibrary();
   renderAssistantExerciseOptions();
+  equipmentController?.render();
+}
+
+const MAX_EXTERNAL_BACKUP = 64 * 1024 * 1024;
+function readPhotoDataUrl(blob) {
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(reader.error || new Error('Не удалось прочитать фото.'));
+    reader.onabort=()=>reject(new Error('Чтение фото прервано.'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 async function exportData() {
-  const ids=[...new Set([...data.workouts,...(data.activeWorkout ? [{exercises:data.activeWorkout.exercises}] : [])].flatMap(item=>item.exercises||[]).flatMap(exercise=>exercise.photoIds||[]))];
-  const photoBackup=[];
-  for(const id of ids){const blob=await getPhoto(id);if(blob)photoBackup.push({id,base64:await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);})});}
-  const content = JSON.stringify({ ...data, version: 5, photoBackup }, null, 2);
-  const blob = new Blob([content], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `fittrack-backup-${today()}.json`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast('Резервная копия JSON скачана.');
+  if (liveForm) readLiveForm();
+  const snapshot = JSON.parse(JSON.stringify(data));
+  try {
+    const ids=window.FitTrackBackup.collectPhotoIds(snapshot);
+    const photoBackup=[];
+    let missing=0, size=0;
+    for (const id of ids) {
+      const photo=await getPhoto(id);
+      if (!photo) { missing++; continue; }
+      size+=photo.size * 4/3;
+      if (size>MAX_EXTERNAL_BACKUP) throw new Error('Лимит одной копии: 64 МБ. Уменьши число крупных фотографий.');
+      photoBackup.push({id,base64:await readPhotoDataUrl(photo)});
+    }
+    const blob = new Blob([JSON.stringify({ ...snapshot, version: 5, photoBackup })], {type:'application/json'});
+    if (blob.size>MAX_EXTERNAL_BACKUP) throw new Error('Копия больше 64 МБ.');
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    link.href=url; link.download=`fittrack-backup-${today()}.json`;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),4000);
+    showToast(missing ? `Копия скачана. Недоступные фотографии: ${missing}.` : 'Резервная копия с фото скачана.');
+  } catch (error) { showToast(`Не удалось экспортировать копию: ${error.message}`); }
+}
+
+function afterDataReplacement() {
+  clearTimeout(draftSaveTimeout); draftDirty=false; liveForm=false;
+  $('#fit52-editor-form').append($('#workout-form'));
+  resetWorkoutForm();
+  renderAll(); cardioController?.render(); restoreTimer(); restoreActiveWorkout();
+  if ($('#page-active').classList.contains('active') || $('#page-workout-editor').classList.contains('active')) showPage('training');
 }
 
 async function importData(file) {
   if (!file) return;
-  if (file.size > 10 * 1024 * 1024) {
-    showToast('Файл слишком большой. Максимальный размер — 10 МБ.');
-    return;
-  }
   try {
-    const parsed = JSON.parse(await file.text());
-    if (!validStoredData(parsed)) {
-      throw new Error('В файле нет списка тренировок или питания.');
-    }
+    if (file.size>MAX_EXTERNAL_BACKUP) throw new Error('Максимальный размер — 64 МБ.');
+    const parsed=JSON.parse(await file.text());
+    if (!validStoredData(parsed)) throw new Error('В файле нет списка тренировок или питания.');
     if (!window.confirm('Импорт заменит текущие данные FitTrack. Продолжить?')) return;
-    window.clearInterval(timerInterval);
-    timerInterval = null;
-    timerDeadline = 0;
-    data = normalizeData(parsed, Number(parsed.version || 1) < 2);
-    if(Array.isArray(parsed.photoBackup)){
-      for(const photo of parsed.photoBackup){
-        try{const blob=await (await fetch(photo.base64)).blob();await putPhotoById(photo.id,blob);}catch(error){console.error('Не удалось восстановить фото:',error);}
-      }
-    }
-    if (!saveData(true)) return;
-    resetWorkoutForm();
-    renderAll();
-    restoreTimer();
-    restoreActiveWorkout();
-    showToast('Данные импортированы.');
+    const staged=window.FitTrackBackup.preparePhotoImport(parsed,makeId);
+    const incoming=normalizeData(staged.payload,Number(parsed.version || 1)<2);
+    // Each imported blob gets a fresh ID. Existing photos are never overwritten.
+    if (staged.photos.length) await writePhotoBatch(staged.photos);
+    const previous=data;
+    data=incoming;
+    if (!saveData(true)) { data=previous; return; }
+    afterDataReplacement();
+    showToast('Данные и включённые в копию фотографии импортированы.');
   } catch (error) {
-    console.error('Не удалось импортировать резервную копию:', error);
+    console.error('Не удалось импортировать резервную копию:',error);
     showToast(`Не удалось импортировать JSON: ${error.message || 'проверь файл и попробуй ещё раз.'}`);
-  } finally {
-    $('#import-file').value = '';
-  }
+  } finally { $('#import-file').value=''; }
 }
 
 function renderBackupHistory() {
@@ -2298,11 +2592,10 @@ function handleBackupAction(event) {
     window.FitTrackBackup.create(current, 'Перед восстановлением резервной копии', true);
     const parsed = JSON.parse(backup.data);
     if (!validStoredData(parsed)) throw new Error('Копия повреждена или имеет неверный формат.');
+    const previous=data;
     data = normalizeData(parsed, Number(parsed.version || 1) < 2);
-    if (!saveData(true)) return;
-    resetWorkoutForm();
-    renderAll();
-    restoreTimer();
+    if (!saveData(true)) { data=previous; return; }
+    afterDataReplacement();
     showToast('Локальная копия восстановлена.');
   } catch (error) {
     console.error('Не удалось восстановить локальную копию:', error);
@@ -2340,6 +2633,7 @@ function removeSet(shell, keepFocus = false) {
     shell.remove();
   }
   reindexSets(list);
+  updateLiveForm();
   if (keepFocus) neighbor?.querySelector('.remove-set')?.focus({ preventScroll: true });
 }
 
@@ -2415,40 +2709,67 @@ function initSetSwipes(list) {
 }
 
 function initActiveWorkoutEvents() {
-  $('#begin-workout').addEventListener('click', startActiveWorkout);
-  $('#active-pause').addEventListener('click', toggleActivePause);
-  $('#active-finish').addEventListener('click', finishActiveWorkout);
-  $('#active-back').addEventListener('click', ()=>showPage('training'));
+  const open = () => {
+    if (!data.activeWorkout) activeReturn = $('#page-home').classList.contains('active') ? 'home' : 'training';
+    startActiveWorkout();
+  };
+  for (const id of ['#home-start-workout','#training-start-workout','#floating-active-workout']) $(id).addEventListener('click',open);
+  $('#active-pause').addEventListener('click',toggleActivePause);
+  $('#active-finish').addEventListener('click',finishActiveWorkout);
+  $('#fit52-discard').addEventListener('click',discardActiveWorkout);
+  $('#active-back').addEventListener('click',()=>showPage(activeReturn));
   $('#active-add-exercise').addEventListener('click',()=>{
-    if(!data.activeWorkout)return;
-    data.activeWorkout.exercises.push(normalizeExercise({name:'Новое упражнение',sets:[{}]}));saveActiveWorkout();renderActiveWorkout();
+    $('#active-equipment-search').value = '';
+    renderEquipmentPicker();
+    $('#active-equipment-dialog').showModal();
   });
-  $('#active-notes').addEventListener('input',event=>{if(data.activeWorkout){data.activeWorkout.notes=event.target.value;saveActiveWorkout();}});
-  $('#active-exercise-list').addEventListener('click',event=>{
-    const card=event.target.closest('.exercise-card');if(!card||!data.activeWorkout)return;
-    const index=Number(card.dataset.exerciseIndex);
-    if(event.target.closest('.active-remove-exercise'))data.activeWorkout.exercises.splice(index,1);
-    else if(event.target.closest('.active-add-set'))data.activeWorkout.exercises[index].sets.push({id:makeId(),weight:0,reps:0,rpe:null,completed:false,completedAt:null});
-    else if(event.target.closest('.active-remove-set')){const si=Number(event.target.closest('.active-set-grid').dataset.setIndex);data.activeWorkout.exercises[index].sets.splice(si,1);}
-    else if(event.target.closest('.move-exercise-up')&&index>0)[data.activeWorkout.exercises[index-1],data.activeWorkout.exercises[index]]=[data.activeWorkout.exercises[index],data.activeWorkout.exercises[index-1]];
-    else if(event.target.closest('.move-exercise-down')&&index<data.activeWorkout.exercises.length-1)[data.activeWorkout.exercises[index+1],data.activeWorkout.exercises[index]]=[data.activeWorkout.exercises[index],data.activeWorkout.exercises[index+1]];
-    else return;
-    saveActiveWorkout();renderActiveWorkout();
+  $('#active-equipment-search').addEventListener('input',renderEquipmentPicker);
+  $('#fit52-open-equipment').addEventListener('click',()=>{
+    $('#active-equipment-dialog').close();
+    showPage('equipment');
   });
-  $('#active-exercise-list').addEventListener('change',event=>{
-    if(!data.activeWorkout)return;
-    const card=event.target.closest('.exercise-card');if(!card)return;
-    const ei=Number(card.dataset.exerciseIndex);const exercise=data.activeWorkout.exercises[ei];
-    if(event.target.matches('.active-exercise-name'))exercise.name=event.target.value;
-    else if(event.target.matches('.active-exercise-note'))exercise.note=event.target.value;
-    else if(event.target.closest('.active-set-grid')){
-      const row=event.target.closest('.active-set-grid');const si=Number(row.dataset.setIndex);const set=exercise.sets[si];
-      if(event.target.matches('.active-set-weight'))set.weight=toKg(Number(event.target.value)||0);
-      if(event.target.matches('.active-set-reps'))set.reps=Number(event.target.value)||0;
-      if(event.target.matches('.active-set-complete')){set.completed=event.target.checked;set.completedAt=set.completed?new Date().toISOString():null;}
-    }
-    saveActiveWorkout();
+  $('#fit52-treadmill').addEventListener('click',()=>useEquipment({id:'',name:'Беговая дорожка',metric:'treadmill',category:'Беговые дорожки'}));
+  $('#fit52-choose-library').addEventListener('click',()=>{
+    libraryReturn = liveForm ? 'active' : 'workout-editor';
+    showPage('library');
   });
+  $('#workout-form').addEventListener('input',()=>{ if (liveForm) updateLiveForm(); });
+  $('#workout-form').addEventListener('change',()=>{ if (liveForm) updateLiveForm(); });
+  $('#new-workout-template').addEventListener('click',()=>{
+    detachLiveForm(); resetWorkoutForm();
+    $('#workout-form-title').textContent = 'Новый шаблон';
+    $('#save-workout').disabled = true;
+    showPage('workout-editor');
+  });
+  $('#fit52-close-editor').addEventListener('click',()=>showPage('training'));
+  $('[data-close-dialog="active-equipment-dialog"]').addEventListener('click',()=>$('#active-equipment-dialog').close());
+  cardioController = window.FitTrackCardio.mount($('#fit52-active-cardio'),{
+    getState:()=>data.activeWorkout?.cardio,
+    canStart:()=>Boolean(data.activeWorkout && !data.activeWorkout.pausedAt),
+    update:next=>{
+      if (!data.activeWorkout) return false;
+      const previous=data.activeWorkout.cardio;
+      data.activeWorkout.cardio=next;
+      if (saveActiveWorkout(true)) return true;
+      data.activeWorkout.cardio=previous;
+      return false;
+    },
+    notify:showToast
+  });
+  equipmentController = window.FitTrackEquipment.mount($('#page-equipment'),{
+    getItems:()=>data.equipment,
+    setItems:next=>{
+      const previous=data.equipment;
+      data.equipment=next;
+      if (saveData()) return true;
+      data.equipment=previous;
+      return false;
+    },
+    onUse:useEquipment, onError:showToast
+  });
+  const flushDraft = () => { if (draftDirty && data.activeWorkout) saveActiveWorkout(true); };
+  document.addEventListener('visibilitychange',()=>{ if (document.hidden) flushDraft(); });
+  window.addEventListener('pagehide',flushDraft);
 }
 
 const PHOTO_DB='fittrack-photos-v5',PHOTO_STORE='photos';
@@ -2460,26 +2781,30 @@ function openPhotoDb() {
     request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
   });
 }
+async function writePhotoBatch(photos) {
+  const db=await openPhotoDb();
+  try {
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(PHOTO_STORE,'readwrite');
+      tx.oncomplete=resolve;
+      tx.onabort=tx.onerror=()=>reject(tx.error || new Error('Фотографии не сохранились.'));
+      try {
+        for (const {id,blob} of photos) tx.objectStore(PHOTO_STORE).add({id,blob,createdAt:Date.now()});
+      } catch (error) { tx.abort(); reject(error); }
+    });
+  } finally { db.close(); }
+}
+
 async function putPhoto(blob) {
-  const db=await openPhotoDb();const id=makeId();
-  await new Promise((resolve,reject)=>{const tx=db.transaction(PHOTO_STORE,'readwrite');tx.objectStore(PHOTO_STORE).put({id,blob,createdAt:Date.now()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
-  db.close();return id;
+  const id=makeId(); await writePhotoBatch([{id,blob}]); return id;
 }
-async function putPhotoById(id,blob) {
-  const db=await openPhotoDb();
-  await new Promise((resolve,reject)=>{const tx=db.transaction(PHOTO_STORE,'readwrite');tx.objectStore(PHOTO_STORE).put({id,blob,createdAt:Date.now()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
-  db.close();
-}
+
 async function getPhoto(id) {
-  const db=await openPhotoDb();
-  return await new Promise((resolve,reject)=>{const tx=db.transaction(PHOTO_STORE,'readonly');const req=tx.objectStore(PHOTO_STORE).get(id);req.onsuccess=()=>resolve(req.result?.blob||null);req.onerror=()=>reject(req.error);});
+  return window.FitTrackEquipment.photo(id);
 }
-async function deletePhoto(id) {
-  const db=await openPhotoDb();
-  await new Promise((resolve,reject)=>{const tx=db.transaction(PHOTO_STORE,'readwrite');tx.objectStore(PHOTO_STORE).delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
-}
+
 async function compressImage(file) {
-  const bitmap=await createImageBitmap(file).catch(()=>null);
+  const bitmap=typeof createImageBitmap==='function' ? await createImageBitmap(file).catch(()=>null) : null;
   if(!bitmap)return file.type.startsWith('image/')?file:new Blob([file],{type:'image/jpeg'});
   const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
@@ -2498,8 +2823,8 @@ function initWorkoutEvents() {
     if(event.target.closest('.exercise-photo-add'))card.querySelector('.exercise-photo-input').click();
     const deleteButton=event.target.closest('[data-photo-delete]');
     if(deleteButton){
-      const id=deleteButton.dataset.photoDelete;await deletePhoto(id);
-      card.dataset.photoIds=JSON.stringify(JSON.parse(card.dataset.photoIds||'[]').filter(value=>value!==id));renderExercisePhotos(card);saveData();
+      const id=deleteButton.dataset.photoDelete;
+      card.dataset.photoIds=JSON.stringify(JSON.parse(card.dataset.photoIds||'[]').filter(value=>value!==id));renderExercisePhotos(card).catch(()=>{});updateLiveForm();
     }
     const thumb=event.target.closest('[data-photo-view]');
     if(thumb)window.open(thumb.dataset.photoView,'_blank','noopener,noreferrer');
@@ -2509,14 +2834,13 @@ function initWorkoutEvents() {
     const card=event.target.closest('.exercise-card');const files=[...event.target.files].slice(0,10);
     const ids=JSON.parse(card.dataset.photoIds||'[]');
     for(const file of files){try{const compressed=await compressImage(file);const id=await putPhoto(compressed);ids.push(id);}catch(error){console.error('Не удалось сохранить фото упражнения:',error);showToast('Не удалось обработать одно из фотографий.');}}
-    card.dataset.photoIds=JSON.stringify(ids);renderExercisePhotos(card);saveData();event.target.value='';
+    card.dataset.photoIds=JSON.stringify(ids);renderExercisePhotos(card).catch(()=>{});updateLiveForm();event.target.value='';
   });
-  $('#begin-workout').addEventListener('click', startActiveWorkout);
   $('#workout-results-dialog').addEventListener('click', handleWorkoutResultAction);
-  $('#add-exercise').addEventListener('click', () => addExercise());
+  $('#add-exercise').addEventListener('click', () => { addExercise(); updateLiveForm(); });
   $('#apply-template').addEventListener('click', applyTemplate);
   $('#save-template').addEventListener('click', () => saveTemplate());
-  $('#cancel-workout-edit').addEventListener('click', resetWorkoutForm);
+  $('#cancel-workout-edit').addEventListener('click', () => { resetWorkoutForm(); showPage('training'); });
   $('#template-list').addEventListener('click', handleTemplateAction);
   $('#template-category-filter').addEventListener('change', renderTemplates);
   $('#exercise-list').addEventListener('click', event => {
@@ -2543,10 +2867,18 @@ function initWorkoutEvents() {
       timeline.innerHTML = name ? renderExerciseHistory(name) : emptyMessage('Сначала укажи название упражнения.');
       timeline.classList.toggle('hidden');
     }
+    updateLiveForm();
   });
   $('#exercise-list').addEventListener('change', event => {
-    if (event.target.matches('.set-complete') && event.target.checked) {
-      const card = event.target.closest('.exercise-card');
+    if (event.target.matches('.fit52-type-select')) {
+      const card=event.target.closest('.exercise-card');
+      card.dataset.exerciseType=event.target.value; syncExerciseType(card); updateLiveForm();
+      return;
+    }
+    if (!event.target.matches('.set-complete')) return;
+    const card = event.target.closest('.exercise-card');
+    event.target.closest('.set-row').dataset.completedAt = event.target.checked ? new Date().toISOString() : '';
+    if (liveForm && event.target.checked && card.dataset.exerciseType === 'strength') {
       const restSeconds = Number(card.querySelector('.exercise-rest').value) || data.settings.restSeconds;
       startTimer(restSeconds, 'Отдых после подхода');
     }
@@ -2559,9 +2891,10 @@ function initWorkoutEvents() {
   $('#workout-form').addEventListener('submit', event => {
     event.preventDefault();
     const form = event.currentTarget;
+    if (liveForm) return;
     if (!form.reportValidity()) return;
     const exercises = readFormExercises();
-    if (!exercises.length) {
+    if (!exercises.length && !data.workouts.find(item=>item.id===form.dataset.editingId)?.cardio?.length) {
       showToast('Добавь хотя бы одно упражнение.');
       return;
     }
@@ -2579,6 +2912,7 @@ function initWorkoutEvents() {
         : 0),
       notes: form.elements.notes.value.trim(),
       wellbeing: readFormWellbeing(),
+      cardio: existing?.cardio || [],
       exercises
     };
     const existingIndex = existing ? data.workouts.indexOf(existing) : -1;
@@ -2591,6 +2925,7 @@ function initWorkoutEvents() {
     }
     resetWorkoutForm();
     renderAll();
+    showPage('training');
     showWorkoutResults(workout);
     if (!existing) showToast('Тренировка сохранена.');
     else showToast('Изменения тренировки сохранены.');
@@ -2631,7 +2966,7 @@ function initCardioEvents() {
     const avgSpeed=duration>0?distance/(duration/3600):0;
     const pace=distance>0?`${Math.floor((duration/60)/distance)}:${String(Math.round((((duration/60)/distance)%1)*60)).padStart(2,'0')}`:'';
     data.cardio.push({id:makeId(),name:form.elements.type.value,date:form.elements.date.value||today(),type:form.elements.type.value,durationSeconds:duration,distanceKm:distance,avgSpeed,pace,notes:form.elements.notes.value.trim(),createdAt:Date.now()});
-    if(saveData()){form.reset();form.elements.date.value=today();renderCardio();showToast('Кардио-запись сохранена.');}
+    if(saveData()){if(cardioStartedAt)finishCardioClock();form.reset();form.elements.date.value=today();$('#cardio-clock-toggle').textContent='Запустить секундомер';renderCardio();showToast('Кардио-запись сохранена.');}
   });
 }
 
@@ -2766,12 +3101,9 @@ function initSettingsEvents() {
     });
   });
   $('#test-timer-sound').addEventListener('click',()=>{
-    const enabled=Boolean($('#preferences-form').elements.soundsEnabled.checked);
-    data.settings.soundsEnabled=true;
     data.settings.soundChoice=$('#preferences-form').elements.soundChoice.value;
     data.settings.soundVolume=Number($('#preferences-form').elements.soundVolume.value);
-    playTimerSignal();
-    if(!enabled)data.settings.soundsEnabled=false;
+    playTimerSignal(true);
   });
   $('#profile-form').addEventListener('submit', event => {
     event.preventDefault();
@@ -2860,7 +3192,7 @@ function initSettingsEvents() {
     timerInterval = null;
     timerDeadline = 0;
     timerRemaining = data.settings.restSeconds;
-    resetWorkoutForm();
+    afterDataReplacement();
     currentFoodResults = [];
     setFoodStatus('');
     $('#timer-status').textContent = 'Таймер готов';
@@ -2901,11 +3233,11 @@ function initProgressEvents() {
 
 function init() {
   initNavigation();
-  document.addEventListener('pointerdown',()=>{
-    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-    if(AudioContextClass&&!timerAudioContext)timerAudioContext=new AudioContextClass();
-    if(timerAudioContext?.state==='suspended')timerAudioContext.resume().catch(()=>{});
-  },{once:true});
+  const prepareAudioOnGesture=()=>{
+    if (data.settings.soundsEnabled && timerAudioContext?.state !== 'running') requestAudioResume();
+  };
+  document.addEventListener('click',prepareAudioOnGesture,{capture:true});
+  document.addEventListener('touchend',prepareAudioOnGesture,{capture:true,passive:true});
   initExerciseLibrary();
   initWorkoutEvents();
   initActiveWorkoutEvents();
@@ -2917,11 +3249,13 @@ function init() {
   $('#timer-reset').addEventListener('click', resetTimer);
   $('#timer-minus').addEventListener('click', () => adjustTimer(-15));
   $('#timer-plus').addEventListener('click', () => adjustTimer(15));
+  $('#fit52-test-rest-sound').addEventListener('click',()=>playTimerSignal(true));
   $('#timer-skip').addEventListener('click', skipTimer);
-  $('#floating-timer').addEventListener('click', () => showPage('training'));
+  $('#floating-timer').addEventListener('click', () => data.activeWorkout ? startActiveWorkout() : showPage('training'));
   function syncTimerOnReturn() {
     syncSnow();
     if (document.hidden || !timerInterval) return;
+    if (data.settings.soundsEnabled && timerAudioContext && timerAudioContext.state !== 'running') requestAudioResume();
     timerRemaining = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
     if (timerRemaining <= 0) finishTimer();
     else renderTimer();
@@ -2931,6 +3265,7 @@ function init() {
   $('#today-label').textContent = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toLocaleUpperCase('ru-RU');
   renderAll();
   restoreTimer();
+  restoreActiveWorkout();
   reminderInterval = window.setInterval(checkReminders, 30000);
 
   window.addEventListener('beforeinstallprompt', event => {
@@ -2948,7 +3283,7 @@ function init() {
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./service-worker.js').catch(error => {
+      navigator.serviceWorker.register('./service-worker.js',{ updateViaCache:'none' }).catch(error => {
         console.error('Не удалось запустить офлайн-режим:', error);
         showToast('Не удалось включить офлайн-режим.');
       });

@@ -1,0 +1,42 @@
+/* FitTrack 5.2 cardio lives in the same Liquid Glass / Winter theme surface. */
+.ft52-cardio,.ft52-cardio-history{display:grid;gap:12px;min-width:0;margin-block:12px;color:var(--text);animation:appear .24s ease}
+.ft52-cardio h2,.ft52-cardio-history h2{margin:0;font-size:17px}
+.ft52-cardio-head,.ft52-cardio-live-title,.ft52-cardio-timing{display:flex;justify-content:space-between;align-items:center;gap:12px;min-width:0}
+.ft52-cardio-live{display:grid;gap:11px}
+.ft52-cardio-live-title h3{margin:0;font-size:16px;overflow-wrap:anywhere}
+.ft52-cardio-timing{padding:9px 13px;border:1px solid var(--line);border-radius:13px;background:var(--panel2,var(--panel))}
+.ft52-cardio-watch{color:var(--green);font-size:clamp(23px,6vw,36px);line-height:1.15;font-variant-numeric:tabular-nums;font-weight:800}
+.ft52-cardio .button,.ft52-cardio-history select{min-height:44px}
+.ft52-cardio-actions{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+.ft52-cardio-actions>.button{flex:1 1 124px;padding-inline:9px;text-align:center}
+.ft52-cardio-type{flex:1 1 112px}
+.ft52-cardio-fields{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ft52-cardio-field{display:flex;min-width:0;flex-direction:column;gap:5px}
+.ft52-cardio-field>span{display:flex;align-items:end;flex:1;color:var(--muted);font-size:12px}
+.ft52-cardio-field input,.ft52-cardio-field textarea,.ft52-cardio select,.ft52-cardio-history select{width:100%;min-width:0;min-height:44px;font-size:16px}
+.ft52-cardio .api-note,.ft52-cardio-history .api-note{margin:0}
+.ft52-cardio-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0}
+.ft52-cardio-stats div{padding:8px;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.ft52-cardio-stats dt{color:var(--muted);font-size:11px}
+.ft52-cardio-stats dd{margin:3px 0 0;color:var(--green);font-weight:750;font-size:14px}
+.ft52-cardio-entries,.ft52-cardio-bars{margin:0;padding:0;list-style:none}
+.ft52-cardio-entries li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.ft52-cardio-entries li>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.ft52-cardio-entries li>.button{flex-shrink:0}
+.ft52-cardio-entries .muted{line-height:1.4}
+.ft52-cardio-history-results,.ft52-cardio-charts{display:grid;gap:10px}
+.ft52-cardio-charts{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+.ft52-cardio-chart{margin:0;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--panel2,var(--panel));min-width:0}
+.ft52-cardio-chart figcaption{margin-bottom:7px;font-size:13px;font-weight:700}
+.ft52-cardio-chart p{margin:0}
+.ft52-cardio-bars{display:grid;gap:7px}
+.ft52-cardio-bars li{display:grid;grid-template-columns:34px minmax(0,1fr) max-content;gap:5px;align-items:center;font-size:11px;font-variant-numeric:tabular-nums}
+.ft52-cardio-bars time{color:var(--muted)}
+.ft52-cardio-rail{display:block;height:5px;border-radius:20px;background:var(--line)}
+.ft52-cardio-rail i{display:block;width:var(--ft52-cardio-bar,0%);height:100%;background:var(--green);border-radius:inherit}
+@media (prefers-reduced-motion:reduce){.ft52-cardio,.ft52-cardio-history{animation:none}}
+.ft52-cardio-thumb{width:50px;height:50px;flex:0 0 50px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.ft52-cardio-splits{padding:9px 11px;border:1px solid var(--line);border-radius:11px;color:var(--text);font-size:12px}
+.ft52-cardio-splits summary{cursor:pointer;min-height:32px;padding:8px 0}
+.ft52-cardio-splits ol{padding:0 0 0 4px;list-style:none;color:var(--muted)}
+.ft52-cardio-splits li{margin-top:5px}

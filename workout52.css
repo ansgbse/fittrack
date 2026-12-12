@@ -1,0 +1,40 @@
+:root{--fit52-glass:var(--panel,#14263a);--fit52-active-accent:var(--green,#9ddcff)}
+[hidden]{display:none!important}
+.fit52-links,.fit52-add-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.fit52-links>.button,.fit52-add-actions>.button{flex:1;min-width:135px}
+#page-workout-editor>#fit52-close-editor{margin:12px 0}
+body.fit52-live .topbar,body.fit52-live .bottom-nav{display:none}
+body.fit52-live .app-shell{padding-top:env(safe-area-inset-top);padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+#page-active.active{animation:none}
+.fit52-live-header{position:sticky;z-index:4;top:0;padding:12px 10px;margin:0 -4px 12px;border-radius:0 0 18px 18px;background:var(--fit52-glass);background:color-mix(in srgb,var(--panel) 93%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.fit52-live-header h1{margin:.12em 0;overflow-wrap:anywhere}
+.fit52-live-header .active-clock strong{font-size:clamp(23px,6.1vw,36px);line-height:1.04}
+.fit52-live-header .active-clock span{font-size:11px}
+.fit52-live-actions{position:fixed;z-index:6;left:50%;bottom:max(8px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(95%,690px);margin:0;padding:7px;border-radius:20px;gap:5px;border:1px solid var(--line);background:var(--fit52-glass);background:color-mix(in srgb,var(--panel) 95%,transparent);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px)}
+.fit52-live-actions .button{padding-inline:7px;min-height:44px}
+#fit52-live-form .workout-start-row,#fit52-live-form .panel-heading>.live-dot,#fit52-live-form .workout-actions [type="submit"],#fit52-live-form #cancel-workout-edit{display:none!important}
+#fit52-rest-active #rest-timer{margin:10px 0}
+#fit52-active-cardio{margin:14px 0}
+.floating-active-workout{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(87px + env(safe-area-inset-bottom));z-index:7;display:flex;gap:8px;align-items:center;min-height:44px;padding:8px 12px;border-radius:18px;border:1px solid var(--line);background:var(--fit52-glass);color:var(--text);box-shadow:0 5px 25px #0005;font-size:12px}
+.floating-active-workout strong{font-variant-numeric:tabular-nums;color:var(--fit52-active-accent)}
+body.fit52-has-draft:not(.fit52-live) .floating-timer{bottom:calc(141px + env(safe-area-inset-bottom))}
+body.fit52-live .floating-timer{display:none}
+#fit52-rest-announcement{position:fixed;left:12px;bottom:calc(140px + env(safe-area-inset-bottom));z-index:8;padding:8px 11px;background:var(--fit52-glass);color:var(--fit52-active-accent);border:1px solid var(--fit52-active-accent);border-radius:11px;font-size:12px;pointer-events:none}
+body.fit52-live #fit52-rest-announcement{bottom:calc(140px + env(safe-area-inset-bottom))}
+.fit52-machine-preview{display:flex;align-items:center;gap:10px;margin-top:8px;color:var(--muted)}
+.fit52-machine-preview img{width:64px;height:53px;object-fit:cover;border-radius:9px}
+.exercise-card[data-exercise-type=bodyweight] .set-row,.exercise-card[data-exercise-type=bodyweight] .set-heading{grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 44px 30px}
+#active-equipment-list .button,#active-equipment-dialog input{width:100%}
+#active-equipment-list{margin-top:12px}
+#page-cardio .cardio-panel{margin-top:15px}
+#page-cardio .cardio-panel summary{cursor:pointer;padding:7px 0}
+#page-cardio #cardio-form{margin-top:12px}
+#fit52-discard{margin:14px 0}
+.snowfall,.snowfall *,.frost-pattern{pointer-events:none!important}
+@media (max-width:380px){.fit52-live-actions .button{font-size:11px}.floating-active-workout{max-width:90%}}
+@media (prefers-reduced-motion:reduce){.fit52-live-header,.fit52-live-actions,.floating-active-workout{transition:none}}
+.bottom-nav{grid-template-columns:repeat(6,minmax(0,1fr))}
+.fit52-exercise-type{margin:8px 0}
+.fit52-exercise-type select{display:block;width:100%;margin-top:4px}
+.exercise-card[data-exercise-type=cardio] .set-row,.exercise-card[data-exercise-type=cardio] .set-heading{grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 44px 30px}
+#page-active .timer-controls{align-self:start}

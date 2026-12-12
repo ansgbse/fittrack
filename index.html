@@ -12,14 +12,17 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
-  <title>FitTrack 5.1 Winter Edition — твой ритм</title>
+  <link rel="stylesheet" href="workout52.css">
+  <link rel="stylesheet" href="equipment.css">
+  <link rel="stylesheet" href="cardio52.css">
+  <title>FitTrack 5.2 Winter Edition — твой ритм</title>
 </head>
 <body>
   <div id="snowfall" class="snowfall" aria-hidden="true"></div>
   <div class="frost-pattern" aria-hidden="true"></div>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">5.1</span></span></a>
+      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">5.2</span></span></a>
       <div class="topbar-actions">
         <button class="settings-button" id="settings-button" type="button" aria-label="Настройки оформления" title="Оформление">⚙</button>
         <button class="avatar" id="profile-button" aria-label="Настройки профиля">FT</button>
@@ -37,7 +40,7 @@
           <p class="eyebrow">СЕГОДНЯ — ТВОЙ ДЕНЬ</p>
           <h2>Стань сильнее<br>на один шаг.</h2>
           <p class="muted">Каждая тренировка — вклад в себя.</p>
-          <button class="button button-primary" data-go="training">Начать тренировку <span>↗</span></button>
+          <button class="button button-primary home-start-workout" id="home-start-workout" type="button">Начать тренировку <span>↗</span></button>
           <div class="hero-number">02</div>
         </div>
         <div class="section-heading"><div><p class="eyebrow">ОБЗОР</p><h2>Твоя активность</h2></div><button class="text-button" data-go="progress">Подробнее ↗</button></div>
@@ -51,70 +54,25 @@
 
       <section class="page" id="page-training" aria-labelledby="training-title">
         <div class="page-heading"><p class="eyebrow">ДВИЖЕНИЕ — ЭТО СИЛА</p><h1 id="training-title">Тренировки</h1><p class="muted">Каждый подход — отдельная запись.</p></div>
+        <button class="button button-primary start-workout-hero" id="training-start-workout" type="button">＋ Начать тренировку</button>
         <section class="panel template-manager" aria-labelledby="templates-title">
           <div class="panel-heading"><div><span class="step-number">00</span><h2 id="templates-title">Шаблоны тренировок</h2></div><button class="text-button" type="button" data-go="library">Упражнения ↗</button></div>
           <label class="field-label" for="template-category-filter">Категория</label>
           <select id="template-category-filter"><option value="">Все категории</option></select>
           <div id="template-list" class="list-stack"></div>
         </section>
-        <form id="workout-form" class="panel form-panel">
-          <div class="panel-heading"><div><span class="step-number">01</span><h2 id="workout-form-title">Новая тренировка</h2></div><span class="live-dot">●</span></div>
-          <div class="workout-start-row"><button type="button" class="button button-outline" id="begin-workout">Начать тренировку</button><span id="workout-started-status" class="muted" aria-live="polite">Время не запущено</span></div>
-          <label class="field-label" for="workout-name">Название</label>
-          <input id="workout-name" name="name" maxlength="60" placeholder="Например, Силовая А" required>
-          <div class="template-tools">
-            <label class="field-label" for="template-select">Шаблон тренировки</label>
-            <div class="inline-controls"><select id="template-select"><option value="">Выбери шаблон</option></select><button class="button button-outline" id="apply-template" type="button">Открыть</button></div>
-          </div>
-          <div class="divider"></div>
-          <div class="panel-heading compact"><h3>Упражнения</h3><span class="muted" id="exercise-count">0 упражнений</span></div>
-          <div id="exercise-list" class="exercise-list"></div>
-          <button type="button" class="button button-outline full-width" id="add-exercise">＋ Добавить упражнение</button>
-          <div class="inline-controls workout-actions">
-            <button type="button" class="button button-outline" id="save-template">Сохранить шаблон</button>
-            <button class="button button-primary" id="save-workout" type="submit">Сохранить тренировку <span>↗</span></button>
-          </div>
-          <button type="button" class="text-button cancel-edit hidden" id="cancel-workout-edit">Отменить редактирование</button>
-          <details class="wellbeing-panel"><summary>Самочувствие и заметки · необязательно</summary>
-            <p class="api-note">Оцени по желанию от 1 (низко) до 5 (высоко). При боли или сильной усталости остановись и отдохни.</p>
-            <div class="input-grid">
-              <label><span>Энергия</span><select name="energy"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
-              <label><span>Качество сна</span><select name="sleep"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
-              <label><span>Усталость</span><select name="fatigue"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
-              <label><span>Настроение</span><select name="mood"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
-              <label><span>Мышечный дискомфорт</span><select name="discomfort"><option value="">Не отмечено</option><option value="1">1 · нет / низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · сильно</option></select></label>
-              <label><span>Общее состояние до</span><select name="overallBefore"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · отлично</option></select></label>
-              <label><span>Общее состояние после</span><select name="overallAfter"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · отлично</option></select></label>
-            </div>
-            <label class="field-label" for="workout-notes">Заметки к тренировке</label><textarea id="workout-notes" name="notes" maxlength="1000" placeholder="По желанию"></textarea>
-          </details>
-        </form>
-
         <div class="timer-card panel" id="rest-timer">
           <div><p class="eyebrow">ОТДЫХ МЕЖДУ ПОДХОДАМИ</p><strong id="timer-display">01:30</strong><span id="timer-status">Таймер готов</span></div>
           <div class="timer-controls">
+            <button type="button" class="text-button" id="fit52-test-rest-sound">Проверить звук</button>
             <div class="timer-adjust"><button class="button button-outline" id="timer-minus" type="button" aria-label="Уменьшить время на 15 секунд">−15</button><button class="button button-outline" id="timer-plus" type="button" aria-label="Увеличить время на 15 секунд">+15</button></div>
             <div class="timer-actions"><button class="button button-outline" id="timer-toggle" type="button">Старт</button><button class="button button-outline" id="timer-skip" type="button">Пропустить</button><button class="button button-outline icon-button" id="timer-reset" type="button" aria-label="Сбросить таймер">↺</button></div>
           </div>
 
-          <section class="panel cardio-panel" aria-labelledby="cardio-title">
-            <div class="panel-heading"><div><span class="step-number">04</span><h2 id="cardio-title">Кардио и бег</h2></div></div>
-            <form id="cardio-form" class="form-panel">
-              <div class="input-grid">
-                <label><span>Тип</span><select name="type"><option>Бег</option><option>Ходьба</option><option>Велосипед</option><option>Беговая дорожка</option><option>Другие кардиоупражнения</option></select></label>
-                <label><span>Дата</span><input name="date" type="date" required></label>
-                <label><span>Продолжительность, сек</span><input name="duration" type="number" min="1" max="86400" required></label>
-                <label><span>Расстояние, км</span><input name="distance" type="number" min="0" max="1000" step="0.01" required></label>
-              </div>
-              <label class="field-label" for="cardio-notes">Заметки</label><textarea id="cardio-notes" name="notes" maxlength="1000" placeholder="Самочувствие, маршрут или другие детали"></textarea>
-              <div class="inline-controls"><button class="button button-primary" type="submit">Сохранить запись</button><button class="button button-outline" id="cardio-clock-toggle" type="button">Запустить секундомер</button></div>
-              <div class="cardio-clock"><strong id="cardio-clock-display">00:00:00</strong><div class="inline-controls"><button class="button button-outline" id="cardio-pause" type="button">Пауза</button><button class="button button-outline" id="cardio-finish" type="button">Завершить</button></div></div>
-            </form>
-            <div id="cardio-history" class="list-stack"></div>
-            <div id="cardio-chart" class="line-chart"></div>
-          </section>
         </div>
-
+        <div id="rest-timer-home"></div>
+        <div class="fit52-links"><button class="button button-outline" type="button" data-go="cardio">История кардио</button>
+        <button class="button button-outline" type="button" id="new-workout-template">Создать шаблон</button></div>
         <div class="section-heading"><div><p class="eyebrow">ТВОЙ ПУТЬ</p><h2>История тренировок</h2></div><span class="muted" id="history-count">0 записей</span></div>
         <div id="workout-history" class="list-stack"></div>
       </section>
@@ -250,6 +208,16 @@
         <button class="button button-outline full-width" type="button" data-go="assistant">Открыть локальный AI-помощник</button>
       </section>
 
+      <section class="page" id="page-equipment" aria-labelledby="equipment-title">
+        <div class="page-heading"><p class="eyebrow">ТРЕНАЖЁРНЫЙ КАТАЛОГ</p><h1 id="equipment-title">Мои тренажёры</h1><p class="muted">Сохраняй тренажёры один раз и используй в разных тренировках.</p></div>
+        <div class="equipment-toolbar">
+          <label class="equipment-search"><span>Поиск</span><input id="equipment-search" type="search" placeholder="Название или мышечная группа"></label>
+          <select id="equipment-category-filter" aria-label="Категория тренажёра"><option value="">Все категории</option><option>Силовые тренажёры</option><option>Блочные тренажёры</option><option>Свободные веса</option><option>Беговые дорожки</option><option>Велотренажёры</option><option>Эллиптические тренажёры</option><option>Гребные тренажёры</option><option>Другие</option></select>
+          <button class="button button-primary" id="add-equipment" type="button">＋ Добавить тренажёр</button>
+        </div>
+        <div id="equipment-list" class="equipment-grid"></div>
+      </section>
+
       <section class="page" id="page-progress" aria-labelledby="progress-title">
         <div class="page-heading"><p class="eyebrow">МАЛЕНЬКИЕ ШАГИ — БОЛЬШОЙ ПУТЬ</p><h1 id="progress-title">Прогресс</h1><p class="muted">Твоя последовательность — уже результат.</p><button class="button button-outline" type="button" data-go="assistant">Спросить AI-помощника</button></div>
         <div class="panel analytics-filter"><label class="field-label" for="analytics-period">Период анализа</label><select id="analytics-period"><option value="week">Неделя</option><option value="month">Месяц</option><option value="quarter">Три месяца</option><option value="half-year">Полгода</option><option value="year">Год</option><option value="all" selected>Всё время</option></select></div>
@@ -300,15 +268,85 @@
       </section>
 
       <section class="page" id="page-active" aria-labelledby="active-title">
-        <div class="active-workout-header">
+        <header class="active-workout-header fit52-live-header">
           <div><p class="eyebrow">АКТИВНАЯ ТРЕНИРОВКА</p><h1 id="active-title">Тренировка</h1></div>
           <div class="active-clock"><strong id="active-duration">00:00:00</strong><span id="active-pause-status">Идёт</span></div>
+        </header>
+        <div id="fit52-rest-active"></div>
+        <div class="fit52-links" aria-label="Добавить оборудование или кардио">
+          <button class="button button-outline" id="active-add-exercise" type="button">Мои тренажёры</button>
+          <button class="button button-outline" id="fit52-treadmill" type="button">Беговая дорожка</button>
         </div>
-        <div class="active-actions"><button class="button button-outline" id="active-pause" type="button">Пауза</button><button class="button button-primary" id="active-finish" type="button">Завершить</button></div>
-        <div id="active-exercise-list" class="exercise-list"></div>
-        <button class="button button-outline full-width" id="active-add-exercise" type="button">＋ Добавить упражнение</button>
-        <label class="field-label active-notes-label" for="active-notes">Заметки тренировки</label><textarea id="active-notes" maxlength="1000" placeholder="Самочувствие и заметки"></textarea>
-        <button class="text-button" id="active-back" type="button">Вернуться к планировщику</button>
+        <div id="fit52-live-form"></div>
+        <section id="fit52-active-cardio" aria-label="Кардио в тренировке"></section>
+        <button class="text-button danger-text" id="fit52-discard" type="button">Удалить черновик</button>
+        <div class="active-actions fit52-live-actions" aria-label="Управление тренировкой">
+          <button class="button button-outline" id="active-back" type="button">Свернуть</button>
+          <button class="button button-outline" id="active-pause" type="button">Пауза</button>
+          <button class="button button-primary" id="active-finish" type="button">Завершить</button>
+        </div>
+      </section>
+
+      <section class="page" id="page-workout-editor" aria-label="Редактор записи или шаблона">
+        <button class="button button-outline" id="fit52-close-editor" type="button">‹ К тренировкам</button>
+        <div id="fit52-editor-form">
+        <form id="workout-form" class="panel form-panel">
+          <div class="panel-heading"><div><span class="step-number">01</span><h2 id="workout-form-title">Новая тренировка</h2></div><span class="live-dot">●</span></div>
+          <p id="workout-started-status" class="muted"></p>
+          <label class="field-label" for="workout-name">Название</label>
+          <input id="workout-name" name="name" maxlength="60" placeholder="Например, Силовая А" required>
+          <div class="template-tools">
+            <label class="field-label" for="template-select">Шаблон тренировки</label>
+            <div class="inline-controls"><select id="template-select"><option value="">Выбери шаблон</option></select><button class="button button-outline" id="apply-template" type="button">Открыть</button></div>
+          </div>
+          <div class="divider"></div>
+          <div class="panel-heading compact"><h3>Упражнения</h3><span class="muted" id="exercise-count">0 упражнений</span></div>
+          <div id="exercise-list" class="exercise-list"></div>
+          <div class="fit52-add-actions"><button type="button" class="button button-outline" id="add-exercise">＋ Своё упражнение</button>
+          <button type="button" class="button button-outline" id="fit52-choose-library">Из базы</button></div>
+          <div class="inline-controls workout-actions">
+            <button type="button" class="button button-outline" id="save-template">Сохранить шаблон</button>
+            <button class="button button-primary" id="save-workout" type="submit">Сохранить тренировку <span>↗</span></button>
+          </div>
+          <button type="button" class="text-button cancel-edit hidden" id="cancel-workout-edit">Отменить редактирование</button>
+          <details class="wellbeing-panel"><summary>Самочувствие и заметки · необязательно</summary>
+            <p class="api-note">Оцени по желанию от 1 (низко) до 5 (высоко). При боли или сильной усталости остановись и отдохни.</p>
+            <div class="input-grid">
+              <label><span>Энергия</span><select name="energy"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
+              <label><span>Качество сна</span><select name="sleep"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
+              <label><span>Усталость</span><select name="fatigue"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
+              <label><span>Настроение</span><select name="mood"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · высоко</option></select></label>
+              <label><span>Мышечный дискомфорт</span><select name="discomfort"><option value="">Не отмечено</option><option value="1">1 · нет / низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · сильно</option></select></label>
+              <label><span>Общее состояние до</span><select name="overallBefore"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · отлично</option></select></label>
+              <label><span>Общее состояние после</span><select name="overallAfter"><option value="">Не отмечено</option><option value="1">1 · низко</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 · отлично</option></select></label>
+            </div>
+            <label class="field-label" for="workout-notes">Заметки к тренировке</label><textarea id="workout-notes" name="notes" maxlength="1000" placeholder="По желанию"></textarea>
+          </details>
+        </form>
+
+        </div>
+      </section>
+
+      <section class="page" id="page-cardio" aria-labelledby="cardio-title">
+        <div class="page-heading"><p class="eyebrow">ИСТОРИЯ И ПРОГРЕСС</p><h1 id="cardio-title">Кардио</h1>
+          <button class="button button-outline" type="button" data-go="training">К тренировкам</button>
+        </div>
+        <div id="fit52-cardio-history"></div>
+          <details class="panel cardio-panel"><summary>Добавить отдельную запись о пробежке или кардио</summary>
+
+            <form id="cardio-form" class="form-panel">
+              <div class="input-grid">
+                <label><span>Тип</span><select name="type"><option>Бег</option><option>Ходьба</option><option>Велосипед</option><option>Беговая дорожка</option><option>Другие кардиоупражнения</option></select></label>
+                <label><span>Дата</span><input name="date" type="date" required></label>
+                <label><span>Продолжительность, сек</span><input name="duration" type="number" min="1" max="86400" required></label>
+                <label><span>Расстояние, км</span><input name="distance" type="number" min="0" max="1000" step="0.01" required></label>
+              </div>
+              <label class="field-label" for="cardio-notes">Заметки</label><textarea id="cardio-notes" name="notes" maxlength="1000" placeholder="Самочувствие, маршрут или другие детали"></textarea>
+              <div class="inline-controls"><button class="button button-primary" type="submit">Сохранить запись</button><button class="button button-outline" id="cardio-clock-toggle" type="button">Запустить секундомер</button></div>
+              <div class="cardio-clock"><strong id="cardio-clock-display">00:00:00</strong><div class="inline-controls"><button class="button button-outline" id="cardio-pause" type="button">Пауза</button><button class="button button-outline" id="cardio-finish" type="button">Завершить</button></div></div>
+            </form>
+
+          </details>
       </section>
 
       <section class="page" id="page-settings" aria-labelledby="settings-title">
@@ -397,26 +435,59 @@
       </section>
     </main>
 
+      <dialog id="equipment-dialog" class="equipment-dialog">
+        <form id="equipment-form" method="dialog">
+          <div class="dialog-heading"><div><p class="eyebrow">МОЙ ТРЕНАЖЁР</p><h2 id="equipment-dialog-title">Новый тренажёр</h2></div><button class="dialog-close" type="button" data-close-dialog="equipment-dialog" aria-label="Закрыть">×</button></div>
+          <input type="hidden" name="id">
+          <label class="field-label" for="equipment-name">Название</label><input id="equipment-name" name="name" maxlength="100" required placeholder="Например, Жим лёжа">
+          <div class="input-grid">
+            <label><span>Тип тренажёра</span><select name="category"><option>Силовые тренажёры</option><option>Блочные тренажёры</option><option>Свободные веса</option><option>Беговые дорожки</option><option>Велотренажёры</option><option>Эллиптические тренажёры</option><option>Гребные тренажёры</option><option>Другие</option></select></label>
+            <label><span>Тип показателей</span><select name="measureType"><option value="weight-reps">Вес и повторения</option><option value="reps-duration">Повторы и длительность</option><option value="cardio">Кардио показатели</option></select></label>
+          </div>
+          <label class="field-label" for="equipment-muscles">Группа мышц</label><input id="equipment-muscles" name="muscles" maxlength="300" placeholder="Грудь, трицепс">
+          <label class="field-label" for="equipment-description">Описание</label><textarea id="equipment-description" name="description" maxlength="1000"></textarea>
+          <label class="field-label" for="equipment-notes">Заметки</label><textarea id="equipment-notes" name="notes" maxlength="1000"></textarea>
+          <div class="equipment-photo-editor"><button class="button button-outline" id="equipment-photo-add" type="button">＋ Фото из галереи / камеры</button><input id="equipment-photo-input" type="file" accept="image/*" capture="environment" multiple hidden><div id="equipment-photo-list" class="equipment-photo-list"></div></div>
+          <button class="button button-primary full-width" type="submit">Сохранить тренажёр</button>
+        </form>
+      </dialog>
+
+      <dialog id="equipment-photo-dialog" class="photo-dialog"><button class="dialog-close" type="button" data-close-dialog="equipment-photo-dialog" aria-label="Закрыть">×</button><img id="equipment-photo-full" alt="Фото тренажёра"></dialog>
+
+      <dialog id="active-equipment-dialog" class="equipment-picker-dialog">
+        <div class="dialog-heading"><div><p class="eyebrow">АКТИВНАЯ ТРЕНИРОВКА</p><h2>Выбрать тренажёр</h2></div><button class="dialog-close" type="button" data-close-dialog="active-equipment-dialog" aria-label="Закрыть">×</button></div>
+        <input id="active-equipment-search" type="search" placeholder="Поиск тренажёра">
+        <button class="button button-outline" id="fit52-open-equipment" type="button">Открыть каталог</button>
+        <div id="active-equipment-list" class="equipment-grid compact"></div>
+      </dialog>
+
+    <span id="fit52-rest-announcement" class="fit52-rest-announcement hidden" role="status">Отдых завершён</span>
     <nav class="bottom-nav" aria-label="Основная навигация">
       <button class="nav-item active" data-page="home"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Главная</span></button>
       <button class="nav-item" data-page="training"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16M18 4v16M3 9v6m18-6v6M6 12h12"/></svg><span>Тренировки</span></button>
       <button class="nav-item" data-page="nutrition"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg><span>Питание</span></button>
+      <button class="nav-item" data-page="equipment"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8v8M19 8v8M2 10v4m20-4v4M5 12h14"/></svg><span>Тренажёры</span></button>
       <button class="nav-item" data-page="progress"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m8 10V4m8 16v-7"/></svg><span>Прогресс</span></button>
       <button class="nav-item" data-page="settings"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 1.1 1.9-2 2-1.9-1.1a7 7 0 0 1-2 .8l-.6 2.2h-3l-.6-2.2a7 7 0 0 1-2-.8L6.5 19l-2-2L5.6 15a7 7 0 0 1-.8-2L2.5 12.4v-3L4.8 9a7 7 0 0 1 .8-2L4.5 5.1l2-2L8.4 4.2a7 7 0 0 1 2-.8l.6-2.2h3l.6 2.2a7 7 0 0 1 2 .8l1.9-1.1 2 2-1.1 1.9a7 7 0 0 1 .8 2l2.2.6v3l-2.2.6a7 7 0 0 1-.8 2z"/></svg><span>Настройки</span></button>
     </nav>
     <button id="floating-timer" class="floating-timer hidden" type="button" aria-label="Открыть таймер отдыха">
       <span class="floating-timer-indicator"></span><span>Отдых</span><strong id="floating-timer-display">01:30</strong>
     </button>
+    <button id="floating-active-workout" class="floating-active-workout hidden" type="button" aria-label="Вернуться к активной тренировке">
+      <span class="floating-timer-indicator"></span><span>Активная тренировка</span><strong id="floating-active-duration">00:00:00</strong>
+    </button>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
 
   <template id="exercise-template">
     <div class="exercise-card">
-      <div class="exercise-top"><input class="exercise-name" aria-label="Название упражнения" maxlength="60" placeholder="Название упражнения" required><button type="button" class="move-exercise-up" aria-label="Переместить упражнение выше">↑</button><button type="button" class="move-exercise-down" aria-label="Переместить упражнение ниже">↓</button><button type="button" class="exercise-history-button">История</button><button type="button" class="copy-previous-sets hidden">Скопировать прошлые</button><button type="button" class="remove-exercise" aria-label="Удалить упражнение">×</button></div>
+      <div class="exercise-top"><input class="exercise-name" aria-label="Название упражнения" maxlength="100" placeholder="Название упражнения" required><button type="button" class="move-exercise-up" aria-label="Переместить упражнение выше">↑</button><button type="button" class="move-exercise-down" aria-label="Переместить упражнение ниже">↓</button><button type="button" class="exercise-history-button">История</button><button type="button" class="copy-previous-sets hidden">Скопировать прошлые</button><button type="button" class="remove-exercise" aria-label="Удалить упражнение">×</button></div>
+      <label class="field-label fit52-exercise-type">Тип упражнения<select class="fit52-type-select"><option value="strength">Силовое</option><option value="bodyweight">Собственный вес</option></select></label>
+      <div class="fit52-machine-preview" hidden><img alt="" hidden><span></span></div>
       <div class="exercise-photo-controls"><button type="button" class="small-action exercise-photo-add">＋ Фото из галереи / камеры</button><input class="exercise-photo-input" type="file" accept="image/*" capture="environment" multiple hidden><div class="exercise-photo-list"></div></div>
       <label class="field-label">Заметка к упражнению<textarea class="exercise-note" maxlength="300" placeholder="Техника, самочувствие или подсказка"></textarea></label>
-      <label class="exercise-rest-setting"><span>Отдых для этого упражнения, сек</span><input class="exercise-rest" type="number" min="5" max="3600" step="5" inputmode="numeric" placeholder="Общий таймер"></label>
-      <div class="set-heading"><span>Подходы</span><span>Вес · <b class="unit-label">кг</b></span><span>Повторы</span><span>RPE</span><span>Готово</span><span></span></div>
+      <label class="exercise-rest-setting"><span>Отдых для этого упражнения, сек</span><input class="exercise-rest" type="number" min="5" max="3600" step="1" inputmode="numeric" placeholder="Общий таймер"></label>
+      <div class="set-heading"><span>Подходы</span><span class="set-heading-weight">Вес · <b class="unit-label">кг</b></span><span>Повторы</span><span class="set-heading-rpe">RPE</span><span class="set-heading-duration" hidden>Секунды</span><span>Готово</span><span></span></div>
       <p class="api-note rpe-note">RPE: 1 — очень легко, 5 — умеренно, 7 — тяжело, 10 — предельно тяжело. Поле необязательное; стремиться к 10 не нужно.</p>
       <div class="set-list"></div>
       <button type="button" class="text-button add-set">＋ Добавить подход</button>
@@ -427,8 +498,9 @@
     <div class="set-swipe">
       <button type="button" class="swipe-remove-set" aria-label="Удалить подход" tabindex="-1">Удалить</button>
       <div class="set-row">
-        <span class="set-index"></span><input class="set-weight" type="number" min="0" max="2000" step="0.5" placeholder="Вес" aria-label="Вес подхода" required>
+        <span class="set-index"></span><input class="set-weight" type="number" min="0" max="2000" step="any" inputmode="decimal" placeholder="Вес" aria-label="Вес подхода" required>
         <input class="set-reps" type="number" min="1" max="1000" step="1" placeholder="Повторы" aria-label="Повторы в подходе" required>
+        <input class="set-duration" type="number" min="0" max="86400" step="1" inputmode="numeric" placeholder="Сек." aria-label="Продолжительность подхода, сек" hidden>
         <input class="set-rpe" type="number" min="1" max="10" step="1" placeholder="—" aria-label="Сложность подхода RPE от 1 до 10">
         <label class="set-check-label"><input class="set-complete" type="checkbox" aria-label="Подход выполнен"><span></span></label>
         <button type="button" class="remove-set" aria-label="Удалить подход">×</button>
@@ -451,6 +523,8 @@
   <script src="data-backup.js" defer></script>
   <script src="exercise-library.js" defer></script>
   <script src="training-assistant.js" defer></script>
+  <script src="equipment.js" defer></script>
+  <script src="cardio52.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>
