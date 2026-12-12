@@ -10,11 +10,14 @@ const DEFAULT_SETTINGS = {
   restSeconds: 90,
   dailyMealsGoal: 3,
   unit: 'kg',
-  theme: 'neon-green',
+  theme: 'winter',
   customAccent: '',
   glassOpacity: 78,
   glassBlur: 24,
   glowIntensity: 55,
+  snowEnabled: true,
+  snowIntensity: 55,
+  decorationsEnabled: true,
   soundChoice: 'tone',
   soundVolume: 18,
   showNutritionValues: true,
@@ -128,11 +131,14 @@ function normalizeData(source, legacy = false) {
   clean.settings.restSeconds = Math.max(5, Math.min(3600, Number(clean.settings.restSeconds) || 90));
   clean.settings.dailyMealsGoal = Math.max(0, Math.min(12, Number(clean.settings.dailyMealsGoal) || 0));
   clean.settings.unit = clean.settings.unit === 'lb' ? 'lb' : 'kg';
-  clean.settings.theme = ['neon-green','ocean-blue','cyber-purple','crimson-red','sunset-orange','ice-cyan','rose-pink','monochrome','amoled-black','light-mode','green','lime','violet'].includes(clean.settings.theme) ? clean.settings.theme : 'neon-green';
+  clean.settings.theme = ['winter','arctic-ice','polar-night','northern-lights','christmas','snow-white','frozen-purple','neon-green','ocean-blue','cyber-purple','crimson-red','sunset-orange','ice-cyan','rose-pink','monochrome','amoled-black','light-mode','green','lime','violet'].includes(clean.settings.theme) ? clean.settings.theme : 'winter';
   clean.settings.customAccent = /^#[0-9a-f]{6}$/i.test(clean.settings.customAccent || '') ? clean.settings.customAccent : '';
-  clean.settings.glassOpacity = Math.max(20, Math.min(100, Number(clean.settings.glassOpacity) || 78));
-  clean.settings.glassBlur = Math.max(0, Math.min(40, Number(clean.settings.glassBlur) || 24));
-  clean.settings.glowIntensity = Math.max(0, Math.min(100, Number(clean.settings.glowIntensity) || 55));
+  clean.settings.glassOpacity = Math.max(20, Math.min(100, Number.isFinite(Number(clean.settings.glassOpacity)) ? Number(clean.settings.glassOpacity) : 78));
+  clean.settings.glassBlur = Math.max(0, Math.min(40, Number.isFinite(Number(clean.settings.glassBlur)) ? Number(clean.settings.glassBlur) : 24));
+  clean.settings.glowIntensity = Math.max(0, Math.min(100, Number.isFinite(Number(clean.settings.glowIntensity)) ? Number(clean.settings.glowIntensity) : 55));
+  clean.settings.snowEnabled = clean.settings.snowEnabled !== false;
+  clean.settings.snowIntensity = Math.max(0, Math.min(100, Number.isFinite(Number(clean.settings.snowIntensity)) ? Number(clean.settings.snowIntensity) : 55));
+  clean.settings.decorationsEnabled = clean.settings.decorationsEnabled !== false;
   clean.settings.soundChoice = ['tone','chime','beep'].includes(clean.settings.soundChoice) ? clean.settings.soundChoice : 'tone';
   clean.settings.soundVolume = Math.max(0, Math.min(100, Number(clean.settings.soundVolume) || 18));
   clean.settings.showNutritionValues = clean.settings.showNutritionValues !== false;
@@ -258,7 +264,7 @@ function loadData() {
       if (!stored) continue;
       const parsed = JSON.parse(stored);
       if (!validStoredData(parsed)) throw new Error(`Сохранённые данные ${source.key} имеют неверный формат.`);
-      window.FitTrackBackup.create(stored, 'Перед обновлением FitTrack 5.0', true);
+      window.FitTrackBackup.create(stored, 'Перед обновлением FitTrack 5.1', true);
       const migrated = normalizeData(parsed, source.legacy);
       migrated.version = 5;
       const serialized = JSON.stringify(migrated);
@@ -403,6 +409,8 @@ function emptyMessage(message) {
 function applyTheme() {
   document.documentElement.dataset.theme = data.settings.theme;
   document.documentElement.dataset.animations = data.settings.animationsEnabled ? 'on' : 'off';
+  document.documentElement.dataset.decorations = data.settings.decorationsEnabled ? 'on' : 'off';
+  document.documentElement.dataset.snow = data.settings.snowEnabled ? 'on' : 'off';
   if (/^#[0-9a-f]{6}$/i.test(data.settings.customAccent || '')) {
     document.documentElement.style.setProperty('--green', data.settings.customAccent);
   } else {
@@ -411,6 +419,20 @@ function applyTheme() {
   document.documentElement.style.setProperty('--glass-opacity', `${data.settings.glassOpacity / 100}`);
   document.documentElement.style.setProperty('--glass-blur', `${data.settings.glassBlur}px`);
   document.documentElement.style.setProperty('--glow-intensity', `${data.settings.glowIntensity / 100}`);
+  document.documentElement.style.setProperty('--snow-intensity', String(data.settings.snowIntensity / 100));
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    const themeColors = {
+      winter:'#091629', 'arctic-ice':'#79bcd4', 'polar-night':'#07132c',
+      'northern-lights':'#071d24', christmas:'#7a1218', 'snow-white':'#edf4f7',
+      'frozen-purple':'#24163f', 'neon-green':'#090b09', 'ocean-blue':'#07131e',
+      'cyber-purple':'#120b1b', 'crimson-red':'#1b090a', 'sunset-orange':'#1b1109',
+      'ice-cyan':'#091719', 'rose-pink':'#1a0c12', monochrome:'#111311',
+      'amoled-black':'#000000', 'light-mode':'#eef1eb'
+    };
+    metaTheme.setAttribute('content', themeColors[data.settings.theme] || '#091629');
+  }
+  syncSnow();
   $$('.unit-label').forEach(label => {
     label.textContent = data.settings.unit === 'lb' ? 'фунты' : 'кг';
   });
@@ -795,7 +817,7 @@ function exportWorkoutSummaryImage(workout) {
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = '#c4ff35';
   context.font = 'bold 30px sans-serif';
-  context.fillText('FITTRACK 5.0', 64, 74);
+  context.fillText('FITTRACK 5.1', 64, 74);
   context.fillStyle = '#f2f4ef';
   context.font = 'bold 46px sans-serif';
   context.fillText(workout.name.slice(0, 34), 64, 145);
@@ -1597,6 +1619,64 @@ function stopScanner() {
   $('#scanner-video').srcObject = null;
 }
 
+const THEME_PREVIEW = [
+  ['winter','Winter Edition','#091629','#9ddcff',['#091629','#5faee5','#d9f3ff']],
+  ['arctic-ice','Arctic Ice','#a8d8e8','#3b91ad',['#d8eef5','#82bdd1','#eefcff']],
+  ['polar-night','Polar Night','#07132c','#70a7ff',['#07132c','#13275a','#91b9ff']],
+  ['northern-lights','Northern Lights','#081d20','#73f2c0',['#071d24','#55a9a5','#b36cff']],
+  ['christmas','Christmas','#7a1218','#d8b85a',['#7a1218','#1f6a3a','#d8b85a']],
+  ['snow-white','Snow White','#edf4f7','#7baeca',['#edf4f7','#b9d8e6','#ffffff']],
+  ['frozen-purple','Frozen Purple','#24163f','#b99cff',['#24163f','#5c3e94','#c9bcff']],
+  ['neon-green','Neon Green','#090b09','#c4ff35',['#090b09','#1f2917','#c4ff35']],
+  ['ocean-blue','Ocean Blue','#07131e','#55b7ff',['#07131e','#17364d','#55b7ff']],
+  ['cyber-purple','Cyber Purple','#120b1b','#b58cff',['#120b1b','#382454','#b58cff']],
+  ['crimson-red','Crimson Red','#1b090a','#ff5b67',['#1b090a','#55151b','#ff5b67']],
+  ['sunset-orange','Sunset Orange','#1b1109','#ffad55',['#1b1109','#5a3917','#ffad55']],
+  ['ice-cyan','Ice Cyan','#091719','#66e8ef',['#091719','#18484b','#66e8ef']],
+  ['rose-pink','Rose Pink','#1a0c12','#ff87b7',['#1a0c12','#542038','#ff87b7']],
+  ['monochrome','Monochrome','#111311','#d5d8d2',['#111311','#383d38','#d5d8d2']],
+  ['amoled-black','AMOLED Black','#000000','#d5d8d2',['#000000','#171717','#d5d8d2']],
+  ['light-mode','Light Mode','#eef1eb','#6d8f45',['#eef1eb','#dce4d4','#171b16']]
+];
+
+function renderThemeGrid() {
+  const grid = $('#theme-grid');
+  if (!grid) return;
+  grid.innerHTML = THEME_PREVIEW.map(([id,name,, , colors]) => `
+    <button class="theme-card" type="button" data-theme-choice="${id}" role="radio" aria-label="${name}" aria-checked="${data.settings.theme === id}">
+      <span class="theme-preview" style="--preview-bg:${colors[0]};--preview-mid:${colors[1]};--preview-accent:${colors[2]}">
+        <i></i><i></i><i></i>
+        <span class="preview-nav"></span>
+      </span>
+      <span class="theme-card-name">${name}</span>
+    </button>`).join('');
+}
+
+function buildSnowfall() {
+  const layer = $('#snowfall');
+  if (!layer) return;
+  const count = Math.round(12 + data.settings.snowIntensity * 0.68);
+  let html = '';
+  for (let i = 0; i < count; i++) {
+    const left = (i * 37.7 + 8) % 100;
+    const delay = -((i * 1.31) % 18);
+    const duration = 8 + (i * 5.3 % 10);
+    const size = 3 + (i * 7 % 7);
+    html += `<i style="--snow-left:${left}%;--snow-delay:${delay}s;--snow-duration:${duration}s;--snow-size:${size}px"></i>`;
+  }
+  layer.innerHTML = html;
+}
+
+function syncSnow() {
+  const layer = $('#snowfall');
+  if (!layer) return;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const enabled = data.settings.snowEnabled && data.settings.snowIntensity > 0 && data.settings.decorationsEnabled && !reduced && !document.hidden;
+  layer.classList.toggle('active', enabled);
+  if (enabled && layer.children.length === 0) buildSnowfall();
+  if (enabled) buildSnowfall();
+}
+
 function renderSettings() {
   const profile = $('#profile-form');
   profile.elements.name.value = data.profile.name || '';
@@ -1616,6 +1696,7 @@ function renderSettings() {
     glassOpacity: data.settings.glassOpacity,
     glassBlur: data.settings.glassBlur,
     glowIntensity: data.settings.glowIntensity,
+    snowIntensity: data.settings.snowIntensity,
     soundChoice: data.settings.soundChoice,
     soundVolume: data.settings.soundVolume
   }).forEach(([name, value]) => { preferences.elements[name].value = value; });
@@ -1634,6 +1715,16 @@ function renderSettings() {
   preferences.elements.showNutritionValues.checked = data.settings.showNutritionValues;
   preferences.elements.soundsEnabled.checked = data.settings.soundsEnabled;
   preferences.elements.animationsEnabled.checked = data.settings.animationsEnabled;
+  preferences.elements.snowEnabled.checked = data.settings.snowEnabled;
+  preferences.elements.decorationsEnabled.checked = data.settings.decorationsEnabled;
+  if (!data.settings.customAccent) {
+    const preview = THEME_PREVIEW.find(([id]) => id === data.settings.theme);
+    preferences.elements.customAccent.value = preview ? preview[3] : '#9ddcff';
+  }
+  $('[data-snow-value]').textContent = `${data.settings.snowIntensity}%`;
+  $('[data-glass-value]').textContent = `${data.settings.glassOpacity}%`;
+  $('[data-glow-value]').textContent = `${data.settings.glowIntensity}%`;
+  renderThemeGrid();
   applyTheme();
 }
 
@@ -2224,6 +2315,7 @@ function initNavigation() {
   $$('[data-go]').forEach(button => button.addEventListener('click', () => showPage(button.dataset.go)));
   $('.brand').addEventListener('click', event => { event.preventDefault(); showPage('home'); });
   $('#profile-button').addEventListener('click', () => showPage('settings'));
+  $('#settings-button').addEventListener('click', () => showPage('settings'));
 }
 
 function motionEnabled() {
@@ -2629,6 +2721,50 @@ function handleFoodAction(event) {
 }
 
 function initSettingsEvents() {
+  const form = $('#preferences-form');
+  $('#theme-grid').addEventListener('click', event => {
+    const card = event.target.closest('[data-theme-choice]');
+    if (!card) return;
+    data.settings.theme = card.dataset.themeChoice;
+    form.elements.theme.value = data.settings.theme;
+    applyTheme();
+    saveData();
+    renderThemeGrid();
+  });
+  form.elements.theme.addEventListener('change', () => {
+    data.settings.theme = form.elements.theme.value;
+    applyTheme();
+    saveData();
+    renderThemeGrid();
+  });
+  form.elements.customAccent.addEventListener('input', () => {
+    data.settings.customAccent = /^#[0-9a-f]{6}$/i.test(form.elements.customAccent.value) ? form.elements.customAccent.value : '';
+    applyTheme();
+    saveData();
+  });
+  $('#reset-accent').addEventListener('click', () => {
+    data.settings.customAccent = '';
+    form.elements.customAccent.value = '#9ddcff';
+    applyTheme();
+    saveData();
+  });
+  ['snowIntensity','glassOpacity','glassBlur','glowIntensity'].forEach(name => {
+    form.elements[name].addEventListener('input', () => {
+      data.settings[name] = Number(form.elements[name].value);
+      $('[data-snow-value]').textContent = `${data.settings.snowIntensity}%`;
+      $('[data-glass-value]').textContent = `${data.settings.glassOpacity}%`;
+      $('[data-glow-value]').textContent = `${data.settings.glowIntensity}%`;
+      applyTheme();
+      saveData();
+    });
+  });
+  ['snowEnabled','decorationsEnabled','animationsEnabled'].forEach(name => {
+    form.elements[name].addEventListener('change', () => {
+      data.settings[name] = form.elements[name].checked;
+      applyTheme();
+      saveData();
+    });
+  });
   $('#test-timer-sound').addEventListener('click',()=>{
     const enabled=Boolean($('#preferences-form').elements.soundsEnabled.checked);
     data.settings.soundsEnabled=true;
@@ -2678,7 +2814,10 @@ function initSettingsEvents() {
       recoveryReminderTime: form.elements.recoveryReminderTime.value || '21:00',
       showNutritionValues: form.elements.showNutritionValues.checked,
       soundsEnabled: form.elements.soundsEnabled.checked,
-      animationsEnabled: form.elements.animationsEnabled.checked
+      animationsEnabled: form.elements.animationsEnabled.checked,
+      snowEnabled: form.elements.snowEnabled.checked,
+      snowIntensity: Number(form.elements.snowIntensity.value),
+      decorationsEnabled: form.elements.decorationsEnabled.checked
     };
     if (data.settings.workoutReminder || data.settings.recoveryReminder) {
       const permission = await requestReminderPermission();
@@ -2781,6 +2920,7 @@ function init() {
   $('#timer-skip').addEventListener('click', skipTimer);
   $('#floating-timer').addEventListener('click', () => showPage('training'));
   function syncTimerOnReturn() {
+    syncSnow();
     if (document.hidden || !timerInterval) return;
     timerRemaining = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
     if (timerRemaining <= 0) finishTimer();

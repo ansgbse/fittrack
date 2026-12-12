@@ -1,6 +1,6 @@
 {
   "id": "./",
-  "name": "FitTrack 5.0 — твой фитнес-дневник",
+  "name": "FitTrack 5.1 Winter Edition — твой фитнес-дневник",
   "short_name": "FitTrack",
   "description": "Локальный дневник тренировок, питания и прогресса",
   "lang": "ru",
@@ -8,8 +8,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#090b09",
-  "theme_color": "#090b09",
+  "background_color": "#091629",
+  "theme_color": "#091629",
   "icons": [
     {
       "src": "icon.svg",

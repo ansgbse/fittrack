@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#090b09">
+  <meta name="theme-color" content="#091629">
   <meta name="description" content="FitTrack — дневник тренировок и питания">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="FitTrack">
@@ -12,13 +12,18 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
-  <title>FitTrack 5.0 — твой ритм</title>
+  <title>FitTrack 5.1 Winter Edition — твой ритм</title>
 </head>
 <body>
+  <div id="snowfall" class="snowfall" aria-hidden="true"></div>
+  <div class="frost-pattern" aria-hidden="true"></div>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">5.0</span></span></a>
-      <button class="avatar" id="profile-button" aria-label="Настройки профиля">FT</button>
+      <a class="brand" href="#" aria-label="FitTrack — главная"><span class="brand-mark">F</span><span>FIT<span class="brand-accent">TRACK</span><span class="version-mark">5.1</span></span></a>
+      <div class="topbar-actions">
+        <button class="settings-button" id="settings-button" type="button" aria-label="Настройки оформления" title="Оформление">⚙</button>
+        <button class="avatar" id="profile-button" aria-label="Настройки профиля">FT</button>
+      </div>
     </header>
 
     <main id="app-main" tabindex="-1">
@@ -320,20 +325,43 @@
 
         <form id="preferences-form" class="panel settings-panel">
           <div class="panel-heading"><div><span class="step-number">02</span><h2>Цели и оформление</h2></div></div>
+          <section class="appearance-section" aria-labelledby="appearance-title">
+            <div class="panel-heading appearance-heading"><div><h3 id="appearance-title">Оформление</h3></div><span class="winter-edition-badge">Winter Edition</span></div>
+            <div class="theme-grid" id="theme-grid" role="radiogroup" aria-label="Тема оформления"></div>
+            <label class="field-label theme-select-label" for="theme-select">Предустановленная тема</label>
+            <select id="theme-select" name="theme" class="theme-select" aria-label="Предустановленная тема">
+              <option value="winter">Winter Edition</option>
+              <option value="arctic-ice">Arctic Ice</option>
+              <option value="polar-night">Polar Night</option>
+              <option value="northern-lights">Northern Lights</option>
+              <option value="christmas">Christmas</option>
+              <option value="snow-white">Snow White</option>
+              <option value="frozen-purple">Frozen Purple</option>
+              <option value="neon-green">Neon Green</option><option value="ocean-blue">Ocean Blue</option><option value="cyber-purple">Cyber Purple</option><option value="crimson-red">Crimson Red</option><option value="sunset-orange">Sunset Orange</option><option value="ice-cyan">Ice Cyan</option><option value="rose-pink">Rose Pink</option><option value="monochrome">Monochrome</option><option value="amoled-black">AMOLED Black</option><option value="light-mode">Light Mode</option>
+              <option value="green">Неоново-зелёный (старый)</option><option value="lime">Салатовый (старый)</option><option value="violet">Фиолетовый (старый)</option>
+            </select>
+            <div class="accent-row">
+              <label for="custom-accent"><span>Акцентный цвет</span><input id="custom-accent" name="customAccent" type="color" value="#9ddcff"></label>
+              <button class="text-button" id="reset-accent" type="button">Сбросить</button>
+            </div>
+            <div class="effect-grid">
+              <label class="effect-toggle"><input type="checkbox" name="snowEnabled"><span><strong>Падающий снег</strong><small>Зимняя атмосфера</small></span></label>
+              <label class="effect-toggle"><input type="checkbox" name="decorationsEnabled"><span><strong>Декоративные элементы</strong><small>Узоры и акцентная анимация</small></span></label>
+              <label class="effect-toggle"><input type="checkbox" name="animationsEnabled"><span><strong>Анимации интерфейса</strong><small>Окна и переключения</small></span></label>
+            </div>
+            <div class="effect-range-grid">
+              <label><span>Интенсивность снега <b data-snow-value>55%</b></span><input name="snowIntensity" type="range" min="0" max="100" step="1"></label>
+              <label><span>Прозрачность стекла <b data-glass-value>78%</b></span><input name="glassOpacity" type="range" min="20" max="100" step="1"></label>
+              <label><span>Свечение <b data-glow-value>55%</b></span><input name="glowIntensity" type="range" min="0" max="100" step="1"></label>
+            </div>
+          </section>
           <div class="input-grid">
             <label><span>Необязательный ориентир: тренировок в неделю (0 — нет)</span><input name="weeklyGoal" type="number" min="0" max="14" step="1"></label>
             <label><span>Необязательный ориентир: подходов в неделю (0 — нет)</span><input name="weeklySetGoal" type="number" min="0" max="500" step="1"></label>
             <label><span>Отдых между подходами, сек</span><input name="restSeconds" type="number" min="5" max="3600" step="5"></label>
             <label><span>Ориентир регулярности питания, приёмов в день</span><input name="dailyMealsGoal" type="number" min="0" max="12" step="1"></label>
             <label><span>Единицы веса</span><select name="unit"><option value="kg">Килограммы (кг)</option><option value="lb">Фунты (фунты)</option></select></label>
-            <label><span>Предустановленная тема</span><select name="theme">
-              <option value="neon-green">Neon Green</option><option value="ocean-blue">Ocean Blue</option><option value="cyber-purple">Cyber Purple</option><option value="crimson-red">Crimson Red</option><option value="sunset-orange">Sunset Orange</option><option value="ice-cyan">Ice Cyan</option><option value="rose-pink">Rose Pink</option><option value="monochrome">Monochrome</option><option value="amoled-black">AMOLED Black</option><option value="light-mode">Light Mode</option>
-              <option value="green">Неоново-зелёный (старый)</option><option value="lime">Салатовый (старый)</option><option value="violet">Фиолетовый (старый)</option>
-            </select></label>
-            <label><span>Свой акцент RGB / HEX</span><input name="customAccent" type="text" maxlength="7" placeholder="#C4FF35"></label>
-            <label><span>Прозрачность стекла, %</span><input name="glassOpacity" type="range" min="20" max="100" step="1"></label>
             <label><span>Размытие стекла, px</span><input name="glassBlur" type="range" min="0" max="40" step="1"></label>
-            <label><span>Интенсивность свечения, %</span><input name="glowIntensity" type="range" min="0" max="100" step="1"></label>
           </div>
           <fieldset class="schedule-fieldset"><legend>Дни тренировок</legend><p class="api-note">Это гибкая подсказка, а не обязательное расписание. Дни отдыха можно менять.</p><div class="day-picker">
             <label><input type="checkbox" name="schedule" value="1"><span>Пн</span></label><label><input type="checkbox" name="schedule" value="2"><span>Вт</span></label><label><input type="checkbox" name="schedule" value="3"><span>Ср</span></label><label><input type="checkbox" name="schedule" value="4"><span>Чт</span></label><label><input type="checkbox" name="schedule" value="5"><span>Пт</span></label><label><input type="checkbox" name="schedule" value="6"><span>Сб</span></label><label><input type="checkbox" name="schedule" value="0"><span>Вс</span></label>
@@ -350,7 +378,6 @@
             <label><span>Громкость, %</span><input name="soundVolume" type="range" min="0" max="100" step="1"></label>
           </div>
           <button class="button button-outline full-width" id="test-timer-sound" type="button">Проверить звук</button>
-          <div class="reminder-setting"><label><input type="checkbox" name="animationsEnabled"><span>Анимации интерфейса</span></label></div>
           <p class="api-note">Напоминания срабатывают, пока приложение открыто. Для уведомлений браузер запросит разрешение.</p>
           <button class="button button-primary" type="submit">Сохранить настройки</button>
         </form>
